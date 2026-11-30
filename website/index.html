@@ -3,670 +3,315 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Studio: a Mac workspace for coding agents</title>
-<meta name="description" content="A hands-on tour of Studio, the free macOS app that runs Claude Code, Codex and Antigravity sessions in tabs and split panes and shows which one is waiting for you.">
+<title>Studio: all your coding agents in one window</title>
+<meta name="description" content="Studio is a free macOS app that runs Claude Code, Codex and Antigravity in tabs and split panes, and marks the session that needs you.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Studio: a Mac workspace for coding agents">
-<meta property="og:description" content="Take the tour: tabs of live agent sessions, ⌘J to whoever needs you, splits, terminals, web panels, the palette and nine themes.">
+<meta property="og:title" content="Studio: all your coding agents in one window">
+<meta property="og:description" content="Claude Code, Codex and Antigravity in tabs and split panes, with the one that needs you marked in red. Free for macOS.">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f1f2f5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
 <style>
-/* ------------------------------------------------------------------ the page around the window */
+/* Studio's colours, after Apple's product pages: a black stage, Studio's blue for actions, its cursor orange as the one warm highlight */
 :root {
-  --page: #f1f2f5; --page-2: #e6e8ed; --ink: #15171c; --ink-2: #5b606b; --line: rgb(0 0 0 / .1);
-  --card: #ffffff; --card-line: rgb(0 0 0 / .08); --orange: #e8875a; --orange-ink: #1a1208; --ring: #4a9eff;
-  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --ground: #000000; --surface: #11141b; --surface-2: #191d27; --line: rgba(255,255,255,.08);
+  --ink: #f5f5f7; --muted: #86868b; --accent: #4a9eff; --accent-ink: #ffffff; --flame: #e8875a; --alert: #f24d4d;
+  --font: "Geist", -apple-system, "SF Pro Display", "Apple Symbols", "Segoe UI Symbol", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --caption: 14px; --body: 17px; --lead: 24px; --title: 40px; --headline: 80px; --hero: 112px;
+  --tight: -0.035em; --pill: 980px; --tile: 28px; --section: 160px; --wrap: 1200px;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --page: #0c0e13; --page-2: #141821; --ink: #eef0f4; --ink-2: #9aa1ae; --line: rgb(255 255 255 / .09);
-          --card: #1b1f29; --card-line: rgb(255 255 255 / .1); }
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; }
-body { background: var(--page); color: var(--ink); font: 15px/1.5 var(--ui); -webkit-font-smoothing: antialiased; }
+* { margin: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 52px; }
+body { background: var(--ground); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
-kbd { font: 500 .86em/1 var(--ui); padding: .2em .45em; border-radius: 5px; border: 1px solid var(--line); background: var(--page-2); white-space: nowrap; }
+img { max-width: 100%; }
+.wrap { width: min(var(--wrap), 100% - 48px); margin: 0 auto; }
+.grad { background: linear-gradient(100deg, #ffffff 0%, #b9d4ff 45%, var(--flame) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.glow { position: absolute; inset: auto 0 0; height: 70%; background: radial-gradient(60% 60% at 50% 100%, rgba(74,158,255,.22), transparent 70%); pointer-events: none; }
+.h2 { font-size: var(--headline); font-weight: 700; letter-spacing: var(--tight); line-height: 1.02; }
+.muted { color: var(--muted); }
 
-html, body { height: 100%; overflow: hidden; }
-body { background: #191d27; }
-.frame { position: fixed; inset: 0; }
-/* the demo pointer (the macOS arrow), its click ripple, the line that types itself, a tab being dragged */
-.ptr { position: fixed; z-index: 60; left: 0; top: 0; width: 24px; height: 26px; margin: -2px 0 0 -3px; pointer-events: none; opacity: 0; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .45)); }
-.ptr.on { opacity: 1; }
-.ptr svg { display: block; transition: transform .12s; transform-origin: 3px 2px; }
-.ptr.down svg { transform: scale(.84); }
-.rip { position: fixed; z-index: 59; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; border: 2px solid #fff; pointer-events: none; animation: rip .55s ease-out forwards; }
-@keyframes rip { from { transform: scale(.2); opacity: .95; } to { transform: scale(1.4); opacity: 0; } }
-.say { position: fixed; z-index: 61; left: 0; top: 0; padding: 9px 14px; border-radius: 10px; background: #fff; color: #111; font: 600 17px/1.2 var(--ui); letter-spacing: -.01em;
-       white-space: nowrap; box-shadow: 0 10px 30px rgb(0 0 0 / .35); pointer-events: none; opacity: 0; }
-.say.on { opacity: 1; }
-.say::after { content: ""; display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -2px; background: #e8875a; animation: blink 1s steps(1) infinite; }
-.ghost { position: fixed; z-index: 58; left: 0; top: 0; height: 35px; display: flex; align-items: center; gap: 8px; padding: 0 16px; font: 12px var(--ui); transform-origin: 0 0;
-         box-shadow: 0 6px 18px rgb(0 0 0 / .35); pointer-events: none; opacity: 0; white-space: nowrap; }
-/* the opening: what Studio is, typed in the middle, before the show */
-.intro { position: fixed; inset: 0; z-index: 62; display: grid; place-content: center; gap: 14px; padding: 24px; text-align: center; pointer-events: none;
-         background: rgb(10 12 18 / .78); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); opacity: 0; transition: opacity .6s; }
-.intro.on { opacity: 1; }
-.intro b { font: 650 clamp(30px, 5vw, 60px)/1.08 var(--ui); letter-spacing: -.03em; color: #fff; min-height: 1.08em; }
-.intro b::after { content: ""; display: inline-block; width: .06em; height: .9em; margin-left: .05em; vertical-align: -.08em; background: #e8875a; animation: blink 1s steps(1) infinite; }
-.intro span { font: 500 clamp(15px, 1.6vw, 19px)/1.4 var(--ui); color: rgb(255 255 255 / .62); min-height: 1.4em; }
-/* the end: the whole window darkens under a download title and button */
-.end { position: fixed; inset: 0; z-index: 63; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center;
-       background: rgb(8 10 14 / .86); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; visibility: hidden; transition: opacity .7s, visibility 0s .7s; }
-.end.on { opacity: 1; visibility: visible; transition: opacity .7s; }
-.end img { width: 88px; height: 88px; margin-bottom: 4px; }
-.end h1 { margin: 0; font: 650 clamp(34px, 5.4vw, 64px)/1.05 var(--ui); letter-spacing: -.03em; color: #fff; }
-.end p { margin: 0; font: 500 clamp(15px, 1.6vw, 19px)/1.4 var(--ui); color: rgb(255 255 255 / .62); }
-.end__dl { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; height: 54px; padding: 0 26px; border-radius: 12px; background: #fff; color: #111;
-           font: 600 18px var(--ui); text-decoration: none; transition: transform .15s, box-shadow .15s; box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
-.end__dl:hover { transform: translateY(-1px); box-shadow: 0 14px 36px rgb(0 0 0 / .5); }
-.end__dl svg { width: 20px; height: 20px; }
-.end__dls { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 10px; }
-.end__dls .end__dl { margin-top: 0; }
-.end p.end__hint { font-size: 14px; color: rgb(255 255 255 / .45); }
-/* the title bar's download menu: Apple silicon or Intel */
-.dlmenu { position: fixed; z-index: 64; display: none; min-width: 220px; padding: 5px; border-radius: 10px; background: #fff; color: #111;
-          box-shadow: 0 12px 32px rgb(0 0 0 / .35), 0 0 0 1px rgb(0 0 0 / .06); font: 14px/1.25 var(--ui); }
-.dlmenu.on { display: grid; }
-.dlmenu a { display: grid; gap: 2px; padding: 8px 10px; border-radius: 6px; color: inherit; text-decoration: none; }
-.dlmenu b { font-weight: 600; }
-.dlmenu small { font-size: 12px; color: rgb(0 0 0 / .5); }
-.dlmenu a:hover, .dlmenu a:focus-visible { background: rgb(0 0 0 / .06); outline: none; }
-.end__more { display: flex; gap: 22px; margin-top: 6px; font: 500 14px var(--ui); }
-.end__more a, .end__more button { color: rgb(255 255 255 / .6); text-decoration: none; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
-.end__more a:hover, .end__more button:hover { color: #fff; }
-.nudge.hot { animation: hot 1.2s ease-in-out infinite; }
-@keyframes hot { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent); } }
-@media (max-width: 639px) { .say { font-size: 15px; } }
+/* the nav: thin, translucent, pinned */
+.gn { position: sticky; top: 0; z-index: 10; height: 52px; background: rgba(0,0,0,.72); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--line); }
+.gn .wrap { display: flex; align-items: center; height: 100%; font-size: 12px; }
+.gn__brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; text-decoration: none; letter-spacing: -0.01em; }
+.gn__brand img { border-radius: 5px; }
+.gn__links { display: flex; gap: 32px; margin: 0 auto; }
+.gn__links a { color: rgba(245,245,247,.8); text-decoration: none; }
+.gn__links a:hover { color: var(--ink); }
+.gn__cta { padding: 6px 12px; border-radius: var(--pill); background: var(--accent); color: var(--accent-ink); font-weight: 500; text-decoration: none; }
 
-/* ------------------------------------------------------------------ the Studio window, at its real point sizes */
-.win { --sec: rgb(255 255 255 / .55); --ter: rgb(255 255 255 / .26); --pri: rgb(255 255 255 / .86); --hover: rgb(255 255 255 / .04);
-       position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; flex-direction: column; overflow: hidden;
-       background: var(--chrome); color: var(--pri); font: 13px/1.2 var(--ui); cursor: default; user-select: none; -webkit-user-select: none; }
-.win.light { --sec: rgb(0 0 0 / .5); --ter: rgb(0 0 0 / .25); --pri: rgb(0 0 0 / .85); --hover: rgb(0 0 0 / .04); }
-.win svg { display: block; flex: none; }
-.wbody, .overlay, .peek { pointer-events: none; }
-.titlebar { position: relative; height: 28px; flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 90px; }
-.titlebar b { font-size: 13px; font-weight: 600; }
-.titlebar .dash { color: var(--ter); }
-.titlebar > span { font-size: 12px; color: var(--sec); }
-/* the right of the title bar, where the app puts its update pill: the download, in that pill's style */
-.tb-right { position: absolute; right: 10px; top: 0; height: 28px; display: flex; align-items: center; gap: 12px; }
-.tb-gh { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; color: var(--sec); text-decoration: none; }
-.tb-gh:hover { color: var(--pri); }
-.nudge { display: flex; align-items: center; gap: 4px; padding: 3px 8px; border: 0; border-radius: 99px; background: var(--accent); color: #fff; font: 500 11px var(--ui); text-decoration: none; cursor: pointer; }
-.nudge .chev { margin-left: 1px; opacity: .85; }
-.nudge:hover { filter: brightness(1.1); }
-.lights { position: absolute; left: 10px; top: 9px; display: flex; gap: 11px; }
-.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .18); }
-.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
-.hair { height: 1px; background: var(--border); flex: none; }
-.vhair { width: 1px; background: var(--border); flex: none; align-self: stretch; }
-.wbody { flex: 1; min-height: 0; display: flex; }
+/* buttons and links */
+.btns { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 22px; border-radius: var(--pill); font: 500 var(--body)/1 var(--font); letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; transition: filter .15s, background .15s, color .15s; }
+.btn--primary { background: var(--accent); color: var(--accent-ink); }
+.btn--primary:hover { filter: brightness(1.1); }
+.btn--secondary { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.btn--secondary:hover { background: var(--accent); color: var(--accent-ink); }
+.tl { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: var(--body); text-decoration: none; white-space: nowrap; }
+.tl:hover { text-decoration: underline; }
 
-.sidebar { width: 236px; flex: none; display: flex; flex-direction: column; background: var(--chrome); }
-.sb__head { height: 30px; display: flex; align-items: center; padding: 0 8px 0 16px; font-size: 11px; font-weight: 600; color: var(--sec); }
-.sb__head .plus { margin-left: auto; width: 20px; height: 20px; display: grid; place-items: center; }
-.sb__sec { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 16px; font-size: 10px; font-weight: 600; color: var(--sec); }
-.count { font-size: 10px; font-weight: 600; padding: 0 5px; background: color-mix(in srgb, var(--pri) 12%, transparent); font-variant-numeric: tabular-nums; }
-.sb__rows { flex: 1; }
-.srow { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 16px; font-size: 13px; color: var(--sec); cursor: pointer; }
-.srow > span:first-child { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.srow.att > span:first-child { font-weight: 600; }
-.srow.sel { background: var(--sel); color: var(--pri); }
-.srow:not(.sel):hover { background: var(--hover); }
-.sb__busy { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11px; font-weight: 600; color: var(--sec); background: var(--chrome); }
-.sb__busy .spin { margin-left: auto; }
+/* hero */
+.hero { position: relative; padding: 96px 0 0; text-align: center; overflow: hidden; }
+.hero__eyebrow { font-size: var(--lead); font-weight: 600; letter-spacing: -0.01em; }
+.hero h1 { margin-top: 12px; font-size: var(--hero); line-height: 1.02; font-weight: 700; letter-spacing: var(--tight); }
+.hero__lead { margin: 28px auto 0; max-width: 640px; font-size: var(--lead); line-height: 1.35; letter-spacing: -0.01em; }
+.hero .btns { margin-top: 40px; }
+.hero__meta { margin-top: 18px; font-size: var(--caption); }
+.hero__stage { position: relative; margin: 88px auto 0; padding-bottom: 120px; }
+.shot { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 40px 120px rgba(74,158,255,.18), 0 30px 80px rgba(0,0,0,.8); }
 
-.layout { flex: 1; min-width: 0; display: flex; }
-.split { flex: 1; min-width: 0; min-height: 0; display: flex; }
-.split.v { flex-direction: column; }
-.pdiv { flex: none; background: var(--divider); width: .5px; }
-.split.v > .pdiv { width: auto; height: .5px; }
-.group { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
-.tabstrip { height: 35px; flex: none; display: flex; background: var(--chrome); }
-.tab { position: relative; height: 35px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; font-size: 12px; color: var(--sec); white-space: nowrap; cursor: pointer; }
-.tab:hover { background: var(--hover); }
-.tab.sel { background: var(--bg); z-index: 1; }
-.tab.sel.act { color: var(--pri); }
-.tab.sel.act::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--accent); }
-.tab.sel::after { content: ""; position: absolute; inset: auto 0 -1px; height: 1px; background: var(--bg); }
-.tab .x { width: 16px; height: 16px; display: grid; place-items: center; opacity: 0; color: var(--sec); }
-.tab.sel .x, .tab:hover .x { opacity: 1; }
-.tab .ico { width: 12px; display: grid; place-items: center; color: var(--sec); }
-.newtab { width: 30px; display: grid; place-items: center; color: var(--sec); }
-.pane { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg); }
-.statusbar { height: 28px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 10px; background: var(--chrome); font-size: 11px; color: var(--sec); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
-.stat { display: flex; align-items: center; gap: 4px; }
-.chip { display: flex; align-items: center; gap: 4px; }
-.chip i { width: 5px; height: 5px; border-radius: 50%; background: #34c759; }
-
-/* status marks */
-.mark { width: 14px; height: 12px; display: grid; place-items: center; flex: none; }
+/* tiles */
+.ft { position: relative; display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 40px; border-radius: var(--tile); background: var(--surface); overflow: hidden; }
+.ft__eye { font-size: var(--caption); font-weight: 600; color: var(--flame); letter-spacing: .01em; }
+.ft__t { font-size: 32px; line-height: 1.1; font-weight: 600; letter-spacing: -0.025em; }
+.ft__b { font-size: var(--body); line-height: 1.47; color: var(--muted); max-width: 30em; }
+.ft__v { margin-top: auto; padding-top: 24px; }
+.kc { display: inline-flex; align-items: center; justify-content: center; min-width: 1.9em; height: 1.9em; padding: 0 .5em; border-radius: .4em; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line), 0 2px 0 rgba(0,0,0,.6); font: 500 1em/1 var(--font); letter-spacing: .02em; }
+.keys { display: flex; justify-content: center; gap: 10px; }
+.mark { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; white-space: nowrap; }
+.mark > span:last-child { margin-left: auto; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .pulse { animation: pulse 1.6s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .45; } }
-.spin { width: 12px; height: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; flex: none; }
-.spin i { border-radius: 1px; background: color-mix(in srgb, var(--fg) 16%, transparent); animation: walk 1.2s steps(1) infinite; }
-.spin i:nth-child(2) { animation-delay: .3s; } .spin i:nth-child(4) { animation-delay: .6s; } .spin i:nth-child(3) { animation-delay: .9s; }
-@keyframes walk { 0%, 24% { background: #e8875a; } }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pulse, .caret { animation: none; } html { scroll-behavior: auto; } }
 
-/* the terminal, as Claude Code draws it */
-.term { position: absolute; inset: 0; padding: 4px 8px; display: flex; flex-direction: column; font: 12px/15px var(--mono); color: var(--fg); white-space: pre; overflow: hidden; user-select: text; -webkit-user-select: text; }
-.term__out { flex: 1; min-height: 0; overflow: hidden; }
-.term__in { flex: none; }
-.ln { min-height: 15px; overflow: hidden; text-overflow: clip; }
-.wrap { white-space: pre-wrap; padding-left: 2ch; text-indent: -2ch; }
-.d { opacity: .55; } .b { font-weight: 700; } .y { color: var(--a11); } .bl { color: var(--a12); } .g { color: var(--a2); } .r { color: var(--a9); } .or { color: #d77757; }
-.band { background: var(--band); padding-left: 2ch; }
-.rule { height: 15px; display: flex; align-items: center; } .rule::before { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--fg) 80%, transparent); }
-.rule.perm::before { background: var(--a12); }
-.cur { display: inline-block; width: 7.2px; height: 15px; vertical-align: top; background: var(--cursor); }
-.cur.hollow { background: none; box-shadow: inset 0 0 0 1px var(--cursor); }
-.logo { display: flex; gap: 14px; align-items: center; margin: 15px 0 15px 2px; }
-.logo svg { width: 65px; height: 37px; }
-.popt { cursor: pointer; } .popt:hover { background: var(--hover); }
-.popt.on { color: var(--a12); }
-.star { color: #d77757; display: inline-block; width: 1ch; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.highlights { padding-top: 40px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 48px; }
+.grid3 > .ft { min-height: 520px; }
+.mini { display: grid; grid-template-columns: 1.2fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; height: 150px; }
+.mini > div { border-radius: 10px; padding: 12px; font: 12px/1.5 var(--mono); color: var(--muted); background: var(--surface-2); }
+.mini > div:first-child { grid-row: span 2; box-shadow: inset 0 2px 0 var(--accent); }
+.mini > .web { background: #fff; color: #111; font: 600 12px var(--font); }
 
-/* the web panel */
-.webbar { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--chrome); }
-.webbar .btn { width: 22px; height: 22px; display: grid; place-items: center; color: var(--sec); }
-.addr { flex: 1; height: 24px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--divider); color: var(--pri); }
-.webview { position: absolute; inset: 35px 0 0; background: #fff; color: #17181c; font: 14px/1.45 var(--ui); overflow: hidden; }
-.shop { display: flex; flex-direction: column; height: 100%; }
-.shop__nav { height: 48px; display: flex; align-items: center; gap: 20px; padding: 0 24px; border-bottom: 1px solid #ececec; font-size: 13px; color: #555; }
-.shop__nav b { color: #111; font-size: 15px; margin-right: auto; }
-.shop__main { padding: 24px; display: grid; gap: 14px; }
-.shop__main h3 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
-.line { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; font-size: 13.5px; }
-.line.total { font-weight: 600; border: 0; }
-.shop__pay { align-self: start; height: 38px; padding: 0 18px; border-radius: 8px; background: #111; color: #fff; display: inline-flex; align-items: center; font-size: 13.5px; font-weight: 500; width: max-content; }
+.agents { padding-top: var(--section); text-align: center; }
+.agents__eyebrow { font-size: var(--lead); font-weight: 600; color: var(--flame); }
+.agents .h2 { margin-top: 12px; }
+.agents__row { display: flex; justify-content: center; flex-wrap: wrap; gap: 20px; margin-top: 64px; }
+.agent { width: 300px; padding: 40px 32px; border-radius: var(--tile); background: var(--surface); display: grid; justify-items: center; gap: 16px; }
+.agent img { width: 56px; height: 56px; }
+.agent p:first-of-type { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+.agent p:last-of-type { font-size: 15px; line-height: 1.45; color: var(--muted); }
 
-/* overlays: the palette, the quick prompt, the peek card, the drop preview, a toast */
-.overlay { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); z-index: 20; width: 620px; padding-bottom: 4px; background: var(--chrome);
-           box-shadow: inset 0 0 0 1px var(--border), 0 4px 20px rgb(0 0 0 / .3); }
-.field { margin: 6px; height: 30px; display: flex; align-items: center; padding: 0 10px; font-size: 13px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--accent); color: var(--pri); white-space: pre; }
-.field .ph { color: var(--ter); }
-.field .caret { width: 1px; height: 15px; background: var(--pri); margin-left: 1px; animation: blink 1s steps(1) infinite; }
+.features { padding-top: var(--section); }
+.bento { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: minmax(400px, auto); gap: 20px; margin-top: 56px; }
+.span4 { grid-column: span 4; } .span2 { grid-column: span 2; }
+.pal { border-radius: 12px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; font-size: 14px; }
+.pal > div { display: flex; align-items: center; gap: 10px; padding: 11px 16px; }
+.pal > .pal__field { gap: 0; padding: 12px 16px; box-shadow: inset 0 0 0 1px var(--accent); border-radius: 12px 12px 0 0; }
+.caret { display: inline-block; width: 1px; height: 15px; background: var(--ink); margin-left: 2px; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.prow { height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 12px; cursor: pointer; }
-.prow.on { background: var(--sel); }
-.prow .lead { width: 14px; display: grid; place-items: center; color: var(--sec); }
-.prow .t { font-size: 13px; white-space: nowrap; }
-.prow .s { font-size: 12px; color: var(--sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prow .r { margin-left: auto; padding-left: 8px; font-size: 11px; color: var(--sec); white-space: nowrap; }
-.prow .tick { width: 13px; height: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--sec); display: grid; place-items: center; color: #fff; }
-.prow .tick.on { background: var(--accent); box-shadow: none; }
-.qsec { height: 20px; padding: 2px 12px 0; display: flex; align-items: center; font-size: 10px; font-weight: 600; color: var(--sec); }
-.qfoot { padding: 6px 12px; font-size: 11px; color: var(--ter); }
-.peek { position: absolute; z-index: 15; width: 400px; padding: 12px; display: grid; gap: 6px; background: var(--chrome); box-shadow: inset 0 0 0 1px var(--divider), 0 6px 20px rgb(0 0 0 / .25); }
-.peek__t { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
-.peek__s { font-size: 11px; color: var(--sec); }
-.peek__r { font-size: 12px; line-height: 1.4; color: var(--pri); }
-.peek__you { font-size: 11px; color: var(--sec); } .peek__you b { font-weight: 600; margin-right: 4px; }
-.drop { position: absolute; z-index: 10; background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); transition: all .1s; pointer-events: none; }
-.toast { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 25; padding: 7px 14px; font-size: 12px; border-radius: 6px; background: var(--chrome); color: var(--pri);
-         box-shadow: inset 0 0 0 1px var(--border), 0 4px 16px rgb(0 0 0 / .3); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .pulse, .spin i, .field .caret, .say::after, .nudge.hot { animation: none !important; } }
+.pal__on { background: rgba(74,158,255,.18); }
+.swatches { display: flex; gap: 8px; }
+.swatches span { flex: 1; height: 44px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); }
+
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-top: var(--section); }
+.panel { padding: 56px; border-radius: var(--tile); min-width: 0; }
+.panel--blue { background: linear-gradient(160deg, #0f1d33, var(--surface) 70%); }
+.panel--warm { background: linear-gradient(160deg, #2a1a12, var(--surface) 70%); }
+.panel__eye { font-size: var(--caption); font-weight: 600; }
+.panel h3 { margin-top: 12px; font-size: var(--title); line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; }
+.panel p:not(.panel__eye) { margin-top: 16px; font-size: var(--body); line-height: 1.5; color: var(--muted); max-width: 28em; }
+.cmd { margin-top: 32px; padding: 16px 20px; border-radius: 12px; background: #000; box-shadow: inset 0 0 0 1px var(--line); font: 13px/1.6 var(--mono); color: var(--muted); overflow-x: auto; white-space: nowrap; }
+.chips { margin-top: 32px; display: flex; gap: 10px; flex-wrap: wrap; }
+.chips .mark { display: inline-flex; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: var(--section); border-top: 1px solid var(--line); padding-top: 48px; }
+.stats b { display: block; font-size: 64px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
+.stats span { display: block; margin-top: 10px; font-size: var(--body); color: var(--muted); }
+
+.get { position: relative; margin-top: var(--section); padding: 140px 0 150px; text-align: center; overflow: hidden; }
+.get > *:not(.glow) { position: relative; }
+.get .glow { height: 100%; }
+.get img { width: 120px; height: 120px; border-radius: 27px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.get .h2 { margin-top: 32px; }
+.get__lead { margin-top: 16px; font-size: var(--lead); }
+.get .btns { margin-top: 40px; }
+.get__hint { margin-top: 20px; padding: 0 24px; font-size: var(--caption); }
+
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 24px 0 40px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+footer nav { display: flex; gap: 24px; }
+footer a { text-decoration: none; } footer a:hover { color: var(--ink); }
+
+/* smaller screens: the type steps down, the grids stack */
+@media (max-width: 1080px) {
+  :root { --hero: 84px; --headline: 60px; --section: 120px; }
+  .grid3 { grid-template-columns: 1fr; } .grid3 > .ft { min-height: 0; }
+  .bento { grid-template-columns: 1fr 1fr; } .span4 { grid-column: span 2; } .span2 { grid-column: span 1; }
+  .duo { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: 1fr 1fr; row-gap: 40px; }
+}
+@media (max-width: 700px) {
+  :root { --hero: 52px; --headline: 40px; --title: 30px; --lead: 19px; --section: 96px; }
+  .gn__links { display: none; } .gn__cta { margin-left: auto; }
+  .hero { padding-top: 64px; } .hero__lead { padding: 0 24px; } .hero__stage { margin-top: 56px; padding-bottom: 64px; }
+  .ft, .panel { padding: 28px; } .ft__t { font-size: 26px; }
+  .bento { grid-template-columns: 1fr; grid-auto-rows: auto; } .span4, .span2 { grid-column: span 1; }
+  .stats b { font-size: 44px; }
+  .get { padding: 96px 0 110px; }
+}
 </style>
 </head>
 <body>
 
-<main id="top" aria-label="A guided tour of Studio">
-  <div class="frame" id="frame"><div class="win" id="win"></div></div>
-  <div class="ghost" id="ghost" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="#4A9EFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.4l2.6 2.6L10 3.4"/></svg><span></span></div>
-  <div class="ptr" id="ptr" aria-hidden="true"><svg width="24" height="26" viewBox="0 0 24 26"><path d="M3 2v18.5l4.6-4.4 3 6.8 3.2-1.4-3-6.6h6.4z" fill="#000" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
-  <div class="say" id="say" aria-live="polite"><span></span></div>
-  <div class="intro" id="intro" aria-live="polite"><b></b><span></span></div>
-  <div class="dlmenu" id="dlmenu" role="menu" aria-label="Download Studio">
-    <a role="menuitem" href="https://github.com/fiberevm/studio/releases/latest/download/Studio-arm64.dmg"><b>Mac with Apple silicon</b><small>M1 and later</small></a>
-    <a role="menuitem" href="https://github.com/fiberevm/studio/releases/latest/download/Studio-x86_64.dmg"><b>Mac with Intel</b><small>Intel Core processors</small></a>
+<header class="gn">
+  <div class="wrap">
+    <a class="gn__brand" href="#top"><img src="assets/icon.svg" alt="" width="20" height="20">Studio</a>
+    <nav class="gn__links" aria-label="Sections"><a href="#highlights">Overview</a><a href="#agents">Agents</a><a href="#features">Features</a><a href="#workers">Workers</a><a href="https://github.com/fiberevm/studio">GitHub</a></nav>
+    <a class="gn__cta" href="#download">Download</a>
   </div>
-  <div class="end" id="end">
-    <img src="assets/icon.svg" alt="" width="88" height="88">
-    <h1>Download Studio</h1>
-    <p>Free for macOS 14 or later. Runs Claude Code, Codex and Antigravity.</p>
-    <div class="end__dls">
-      <a class="end__dl" href="https://github.com/fiberevm/studio/releases/latest/download/Studio-arm64.dmg"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.78-3.33-1.8-1.42-.15-2.77.83-3.49.83-.72 0-1.83-.81-3.01-.79-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.21.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.6-.75 3-.75s1.79.75 3.01.72c1.25-.02 2.04-1.13 2.8-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.47-3.71ZM14.1 5.86c.64-.78 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.77-.97 2.82 1.03.08 2.07-.52 2.71-1.28Z"/></svg>Download for Apple silicon</a>
-      <a class="end__dl" href="https://github.com/fiberevm/studio/releases/latest/download/Studio-x86_64.dmg"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.78-3.33-1.8-1.42-.15-2.77.83-3.49.83-.72 0-1.83-.81-3.01-.79-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.21.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.6-.75 3-.75s1.79.75 3.01.72c1.25-.02 2.04-1.13 2.8-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.47-3.71ZM14.1 5.86c.64-.78 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.77-.97 2.82 1.03.08 2.07-.52 2.71-1.28Z"/></svg>Download for Intel</a>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <p class="hero__eyebrow">Studio</p>
+    <h1 class="grad">All your agents.<br>One window.</h1>
+    <p class="hero__lead muted">Claude Code, Codex and Antigravity in tabs and split panes, with the one that needs you marked in red. Free for macOS.</p>
+    <div class="btns">
+      <a class="btn btn--primary" href="https://github.com/fiberevm/studio/releases/latest/download/Studio-arm64.dmg">Download for Apple silicon</a>
+      <a class="btn btn--secondary" href="https://github.com/fiberevm/studio/releases/latest/download/Studio-x86_64.dmg">Download for Intel</a>
     </div>
-    <p class="end__hint">Apple silicon is M1 and later. Not sure? Apple menu → About This Mac → Chip.</p>
-    <div class="end__more"><button type="button" id="again">Watch again</button><a href="https://github.com/fiberevm/studio">View on GitHub</a></div>
-  </div>
+    <p class="hero__meta muted">macOS 14 or later · 4.1 MB · Free and open source</p>
+    <div class="hero__stage wrap">
+      <div class="glow"></div>
+      <img class="shot" src="assets/studio.png" width="2800" height="1800" alt="Studio with a Claude Code session on the left, and a web panel and a terminal split on the right">
+    </div>
+  </section>
+
+  <section id="highlights" class="highlights wrap">
+    <div class="sec-head">
+      <h2 class="h2">Get the highlights.</h2>
+      <a class="tl" href="https://github.com/fiberevm/studio">See the code on GitHub<svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 1.5L6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    </div>
+    <div class="grid3">
+      <article class="ft">
+        <p class="ft__eye">Status marks</p>
+        <h3 class="ft__t">Red means it needs you.</h3>
+        <p class="ft__b">Every tab shows what its agent is doing: working, waiting for you, or done while you were elsewhere.</p>
+        <div class="ft__v" style="display:grid;gap:10px">
+          <span class="mark"><span class="dot pulse" style="background:var(--flame)"></span>Checkout refactor<span class="muted">working</span></span>
+          <span class="mark"><span class="dot pulse" style="background:var(--alert)"></span>Fix flaky auth spec<span style="color:var(--alert)">needs you</span></span>
+          <span class="mark"><span class="dot" style="background:var(--accent)"></span>Migrate billing tables<span class="muted">done</span></span>
+        </div>
+      </article>
+      <article class="ft">
+        <p class="ft__eye">Next up</p>
+        <h3 class="ft__t">One key to whoever is waiting.</h3>
+        <p class="ft__b">⌘J jumps to the session that has waited longest for you. Press it again for the next.</p>
+        <div class="ft__v keys" style="font-size:56px;padding-bottom:20px"><kbd class="kc">⌘</kbd><kbd class="kc">J</kbd></div>
+      </article>
+      <article class="ft">
+        <p class="ft__eye">Layout</p>
+        <h3 class="ft__t">Splits, terminals and your app.</h3>
+        <p class="ft__b">Drag a tab to split the window. Open a terminal with ⌃` and your dev server in a web panel beside the agent.</p>
+        <div class="ft__v"><div class="mini">
+          <div><span style="color:var(--flame)">✻</span> Refactoring…<br>● Update(cart.ts)</div>
+          <div class="web">localhost:5173</div>
+          <div>shop % npm run dev</div>
+        </div></div>
+      </article>
+    </div>
+  </section>
+
+  <section id="agents" class="agents wrap">
+    <p class="agents__eyebrow">Bring your agents</p>
+    <h2 class="h2">Every tab is the real CLI.<br><span class="muted">Nothing wrapped, nothing lost.</span></h2>
+    <div class="agents__row">
+      <div class="agent"><img src="assets/logos/claude-icon.svg" alt="" width="56" height="56"><p>Claude Code</p><p>Your login, your plan, your settings. Sessions resume where they left off.</p></div>
+      <div class="agent"><img src="assets/logos/openai-icon.svg" alt="" width="56" height="56" style="filter:invert(1)"><p>Codex</p><p>OpenAI's agent in the next tab over, with the same status marks.</p></div>
+      <div class="agent"><img src="assets/logos/antigravity.svg" alt="" width="56" height="56"><p>Antigravity</p><p>Google's agy, side by side with the rest in one window.</p></div>
+    </div>
+  </section>
+
+  <section id="features" class="features wrap">
+    <h2 class="h2">Built for many<br>sessions at once.</h2>
+    <div class="bento">
+      <article class="ft span4">
+        <p class="ft__eye">⌘P</p>
+        <h3 class="ft__t">Go to anything.</h3>
+        <p class="ft__b">Search running and past sessions in every project by name, or type &gt; for every command.</p>
+        <div class="ft__v"><div class="pal">
+          <div class="pal__field">bill<span class="caret"></span></div>
+          <div class="pal__on"><span class="dot" style="background:var(--accent)"></span>Migrate billing tables<span class="muted">~/code/shop</span></div>
+          <div class="muted"><span class="dot" style="background:var(--muted)"></span>Billing webhooks<span>~/code/api</span><span style="margin-left:auto">recent</span></div>
+        </div></div>
+      </article>
+      <article class="ft span2">
+        <p class="ft__eye">⇧⌘K</p>
+        <h3 class="ft__t">Message many.</h3>
+        <p class="ft__b">Type once, tick several sessions, send to all of them.</p>
+        <div class="ft__v keys" style="font-size:40px;gap:8px"><kbd class="kc">⇧</kbd><kbd class="kc">⌘</kbd><kbd class="kc">K</kbd></div>
+      </article>
+      <article class="ft span2">
+        <p class="ft__eye">tmux underneath</p>
+        <h3 class="ft__t">Quit. Restart. Still running.</h3>
+        <p class="ft__b">Sessions keep working across restarts and updates.</p>
+      </article>
+      <article class="ft span2">
+        <p class="ft__eye">Nine themes</p>
+        <h3 class="ft__t">Your colours, live.</h3>
+        <p class="ft__b">Clear Dark, Monokai, Dracula, GitHub Dark and more, previewed as you scroll.</p>
+        <div class="ft__v swatches"><span style="background:#212734"></span><span style="background:#272822"></span><span style="background:#282A36"></span><span style="background:#0D1117"></span><span style="background:#FFFFFF"></span></div>
+      </article>
+      <article class="ft span2">
+        <p class="ft__eye">Agents drive it too</p>
+        <h3 class="ft__t">An MCP for the editor.</h3>
+        <p class="ft__b">Your agents open splits, start sessions and browse in web panels.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="workers" class="duo wrap">
+    <div class="panel panel--blue">
+      <p class="panel__eye" style="color:var(--accent)">Workers</p>
+      <h3>Your other machines,<br>one tab away.</h3>
+      <p>Install studio-worker on a Linux box or another Mac, pair it, and start sessions there from the same window.</p>
+      <div class="cmd"><span style="color:var(--flame)">$</span> curl -fsSL https://raw.githubusercontent.com/fiberevm/studio/main/install-worker.sh | sh</div>
+    </div>
+    <div class="panel panel--warm">
+      <p class="panel__eye" style="color:var(--flame)">Sandboxes</p>
+      <h3>Let an agent loose<br>in a cloud VM.</h3>
+      <p>Run a session in a boat.dev sandbox or an AWS Lambda MicroVM, with its status in the tab like any other.</p>
+      <div class="chips">
+        <span class="mark"><span class="dot" style="background:#34c759"></span>sbx-checkout · running</span>
+        <span class="mark"><span class="dot" style="background:var(--muted)"></span>sbx-migrate · paused</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats wrap" aria-label="Studio in numbers">
+    <div><b class="grad">4.1 MB</b><span>Download for Apple silicon</span></div>
+    <div><b class="grad">3</b><span>Agent CLIs, side by side</span></div>
+    <div><b class="grad">9</b><span>Themes, previewed live</span></div>
+    <div><b class="grad">$0</b><span>Free and MIT licensed</span></div>
+  </section>
+
+  <section id="download" class="get">
+    <div class="glow"></div>
+    <img src="assets/icon.svg" alt="" width="120" height="120">
+    <h2 class="h2">Get Studio.</h2>
+    <p class="get__lead muted">Free for macOS 14 or later.</p>
+    <div class="btns">
+      <a class="btn btn--primary" href="https://github.com/fiberevm/studio/releases/latest/download/Studio-arm64.dmg">Download for Apple silicon</a>
+      <a class="btn btn--secondary" href="https://github.com/fiberevm/studio/releases/latest/download/Studio-x86_64.dmg">Download for Intel</a>
+    </div>
+    <p class="get__hint muted">Apple silicon is M1 and later. Not sure? Apple menu → About This Mac → Chip.</p>
+  </section>
 </main>
 
-<script>
-// The title bar's download pill opens a menu with the two builds (Apple silicon, Intel), placed under the pill.
-(() => {
-  const menu = document.getElementById('dlmenu');
-  let pill = null;
-  const close = () => { menu.classList.remove('on'); pill && pill.setAttribute('aria-expanded', 'false'); pill = null; };
-  document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('.nudge');
-    if (b && b !== pill) {
-      close(); pill = b;
-      menu.classList.add('on');
-      const r = b.getBoundingClientRect(), w = menu.offsetWidth;
-      menu.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
-      menu.style.top = (r.bottom + 6) + 'px';
-      b.setAttribute('aria-expanded', 'true');
-      menu.querySelector('a').focus({ preventScroll: true });
-    } else if (!(e.target.closest && e.target.closest('#dlmenu a'))) close();
-  });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && pill) { const b = pill; close(); b.focus(); } });
-  addEventListener('resize', close);
-})();
-</script>
-<script>
-(() => {
-/* ================================================================ themes, as Themes.swift defines them */
-const T = {
-  'clear-dark':     { name: 'Clear Dark (Terminal.app)', light: 0, bg: '#212734', chrome: '#191D27', fg: '#E6E6E6', sel: '#334E5E', border: 'rgba(255,255,255,.08)', accent: '#4A9EFF', cursor: '#D97857', ansi: ['#35424B','#B4564A','#6CAA71','#C4AC62','#6D96B4','#BD7BCD','#7CCBCD','#DDE5EB','#465D6C','#DF6C5A','#79BD7D','#E5C872','#67B5ED','#D389E5','#84DDE0','#E6EEF5'] },
-  'dark-modern':    { name: 'Dark Modern', light: 0, bg: '#1F1F1F', chrome: '#181818', fg: '#CCCCCC', sel: '#37373D', border: '#2B2B2B', accent: '#0078D4', cursor: '#AEAFAD', ansi: 'vs' },
-  'dark-plus':      { name: 'Dark+', light: 0, bg: '#1E1E1E', chrome: '#252526', fg: '#CCCCCC', sel: '#37373D', border: '#3C3C3C', accent: '#007ACC', cursor: '#AEAFAD', ansi: 'vs' },
-  'light-plus':     { name: 'Light+', light: 1, bg: '#FFFFFF', chrome: '#F3F3F3', fg: '#333333', sel: '#E4E6F1', border: '#E5E5E5', accent: '#005FB8', cursor: '#000000', ansi: ['#000000','#CD3131','#00BC00','#949800','#0451A5','#BC05BC','#0598BC','#555555','#666666','#CD3131','#14CE14','#B5BA00','#0451A5','#BC05BC','#0598BC','#A5A5A5'] },
-  'monokai':        { name: 'Monokai', light: 0, bg: '#272822', chrome: '#1E1F1C', fg: '#F8F8F2', sel: '#414339', border: '#414339', accent: '#F92672', cursor: '#F8F8F0', ansi: ['#333333','#C4265E','#86B42B','#B3B42B','#6A7EC8','#8C6BC8','#56ADBC','#E3E3DD','#666666','#F92672','#A6E22E','#E2E22E','#819AFF','#AE81FF','#66D9EF','#F8F8F2'] },
-  'solarized-dark': { name: 'Solarized Dark', light: 0, bg: '#002B36', chrome: '#00212B', fg: '#93A1A1', sel: '#005A6F', border: '#073642', accent: '#268BD2', cursor: '#D30102', ansi: ['#073642','#DC322F','#859900','#B58900','#268BD2','#D33682','#2AA198','#EEE8D5','#586E75','#CB4B16','#586E75','#657B83','#839496','#6C71C4','#93A1A1','#FDF6E3'] },
-  'one-dark-pro':   { name: 'One Dark Pro', light: 0, bg: '#282C34', chrome: '#21252B', fg: '#ABB2BF', sel: '#2C313A', border: '#181A1F', accent: '#528BFF', cursor: '#528BFF', ansi: ['#3F4451','#E05561','#8CC265','#D18F52','#4AA5F0','#C162DE','#42B3C2','#D7DAE0','#4F5666','#FF616E','#A5E075','#F0A45D','#4DC4FF','#DE73FF','#4CD1E0','#E6E6E6'] },
-  'github-dark':    { name: 'GitHub Dark', light: 0, bg: '#0D1117', chrome: '#010409', fg: '#E6EDF3', sel: '#21262D', border: '#30363D', accent: '#F78166', cursor: '#2F81F7', ansi: ['#484F58','#FF7B72','#3FB950','#D29922','#58A6FF','#BC8CFF','#39C5CF','#B1BAC4','#6E7681','#FFA198','#56D364','#E3B341','#79C0FF','#D2A8FF','#56D4DD','#FFFFFF'] },
-  'dracula':        { name: 'Dracula', light: 0, bg: '#282A36', chrome: '#21222C', fg: '#F8F8F2', sel: '#44475A', border: '#191A21', accent: '#BD93F9', cursor: '#F8F8F2', ansi: ['#21222C','#FF5555','#50FA7B','#F1FA8C','#BD93F9','#FF79C6','#8BE9FD','#F8F8F2','#6272A4','#FF6E6E','#69FF94','#FFFFA5','#D6ACFF','#FF92DF','#A4FFFF','#FFFFFF'] },
-};
-const VS = ['#000000','#CD3131','#0DBC79','#E5E510','#2472C8','#BC3FBC','#11A8CD','#E5E5E5','#666666','#F14C4C','#23D18B','#F5F543','#3B8EEA','#D670D6','#29B8DB','#E5E5E5'];
-const THEME_IDS = Object.keys(T);
+<footer>
+  <div class="wrap">
+    <span>An independent open-source project, not affiliated with Anthropic, OpenAI or Google.</span>
+    <nav aria-label="Project"><a href="https://github.com/fiberevm/studio">GitHub</a><a href="https://github.com/fiberevm/studio/releases">Releases</a><a href="https://github.com/fiberevm/studio/blob/main/LICENSE">MIT License</a></nav>
+  </div>
+</footer>
 
-/* ================================================================ icons (SF Symbols, redrawn at their sizes) */
-const S = (w, body, extra = '') => `<svg width="${w}" height="${w}" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${body}</svg>`;
-const I = {
-  x: S(9, '<path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke-width="1.6"/>'),
-  plus: S(13, '<path d="M6 1.5v9M1.5 6h9"/>'),
-  globe: S(11, '<circle cx="6" cy="6" r="4.8"/><ellipse cx="6" cy="6" rx="2" ry="4.8"/><path d="M1.2 6h9.6M2 3.6h8M2 8.4h8"/>', 'stroke-width="1"'),
-  term: S(11, '<rect x="1" y="1.8" width="10" height="8.4" rx="1.6"/><path d="M3.2 4.6l1.6 1.4-1.6 1.4M6 7.6h2.6"/>', 'stroke-width="1"'),
-  code: S(10, '<path d="M4 3L1.5 6 4 9M8 3l2.5 3L8 9"/>'),
-  folder: S(10, '<path d="M1.2 3.2a1 1 0 0 1 1-1h2.4l1 1.2h4.2a1 1 0 0 1 1 1v4.6a1 1 0 0 1-1 1H2.2a1 1 0 0 1-1-1z"/>'),
-  branch: S(10, '<circle cx="3" cy="2.5" r="1.2"/><circle cx="9" cy="2.5" r="1.2"/><path d="M3 3.7c0 2.4 6 1.4 6 4M9 3.7v.6M6 6.6v4"/>'),
-  cpu: S(10, '<rect x="2.5" y="2.5" width="7" height="7" rx="1"/><rect x="4.5" y="4.5" width="3" height="3"/><path d="M4.5 1v1.5M7.5 1v1.5M4.5 9.5V11M7.5 9.5V11M1 4.5h1.5M1 7.5h1.5M9.5 4.5H11M9.5 7.5H11"/>', 'stroke-width="1"'),
-  up: S(10, '<path d="M6 10.5V1.5M2.5 5L6 1.5 9.5 5"/>'),
-  down: S(10, '<path d="M6 1.5v9M2.5 7L6 10.5 9.5 7"/>'),
-  left: S(12, '<path d="M7.5 2L3.5 6l4 4"/>', 'stroke-width="1.4"'),
-  right: S(12, '<path d="M4.5 2l4 4-4 4"/>', 'stroke-width="1.4"'),
-  reload: S(12, '<path d="M10 6a4 4 0 1 1-1.2-2.85M10 1.8v2.4H7.6"/>'),
-  compass: S(12, '<circle cx="6" cy="6" r="4.8"/><path d="M7.8 4.2L6.7 6.7 4.2 7.8l1.1-2.5z" fill="currentColor"/>', 'stroke-width="1"'),
-  check: S(11, '<path d="M2 6.4l2.6 2.6L10 3.4" stroke-width="1.8"/>'),
-  tick: S(9, '<path d="M2 6.4l2.6 2.6L10 3.4" stroke-width="2.2"/>'),
-  boat: S(10, '<path d="M6 1v7.2M6 1.8l3.4 5.4H6M5 2.6L2.4 7.2H5M1 9h10l-1.2 1.6H2.2z"/>', 'stroke-width="1"'),
-  pull: S(10, '<circle cx="3" cy="2.6" r="1.3"/><circle cx="3" cy="9.4" r="1.3"/><circle cx="9" cy="9.4" r="1.3"/><path d="M3 3.9v4.2M9 8.1V5a2 2 0 0 0-2-2H5.4M6.6 1.8L5.4 3l1.2 1.2"/>'),
-  okcirc: `<svg width="10" height="10" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.5" fill="#34c759"/><path d="M3.4 6.2l1.8 1.8 3.6-3.8" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  hand: `<svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><rect x="2" y="3.2" width="1.7" height="5" rx=".85"/><rect x="4" y="1" width="1.7" height="6.4" rx=".85"/><rect x="6" y="1.3" width="1.7" height="6.2" rx=".85"/><rect x="8" y="3" width="1.7" height="5" rx=".85"/><path d="M2 6.6h7.7v1.8A3.4 3.4 0 0 1 6.3 11.8h-.9A3.4 3.4 0 0 1 2 8.4z"/></svg>`,
-  sparkles: `<svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="M5 .8l1.2 3.4 3.4 1.2-3.4 1.2L5 10 3.8 6.6.4 5.4l3.4-1.2z"/><path d="M9.6 7.4l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/></svg>`,
-};
-const ORANGE = 'rgb(232,135,84)', RED = 'rgb(242,77,77)';
-const spinner = '<span class="spin"><i></i><i></i><i></i><i></i></span>';
-function mark(status) {
-  if (status === 'working') return `<span class="mark pulse" style="color:${ORANGE}">${I.sparkles}</span>`;
-  if (status === 'waiting') return `<span class="mark pulse" style="color:${RED}">${I.hand}</span>`;
-  if (status === 'done') return `<span class="mark" style="color:var(--accent)">${I.check}</span>`;
-  if (status === 'starting') return `<span class="mark">${spinner}</span>`;
-  return '';
-}
-
-/* ================================================================ what each terminal shows */
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const L = (...parts) => `<div class="ln">${parts.map(p => typeof p === 'string' ? esc(p) : `<span class="${p[0]}">${esc(p[1])}</span>`).join('')}</div>`;
-const W = (cls, text) => `<div class="ln wrap ${cls}">${esc(text)}</div>`;
-const blank = '<div class="ln"></div>';
-const logo = `<div class="logo"><svg viewBox="0 0 130 74" aria-hidden="true"><rect x="16" y="0" width="98" height="60" fill="#d77757"/><rect x="0" y="30" width="130" height="14" fill="#d77757"/><rect x="18" y="60" width="22" height="14" fill="#d77757"/><rect x="90" y="60" width="22" height="14" fill="#d77757"/><rect x="30" y="14" width="8" height="14" fill="var(--bg)"/><rect x="92" y="14" width="8" height="14" fill="var(--bg)"/></svg>
-  <div>${L(['b', 'Claude Code'], ' ', ['d', 'v2.4.12'])}${L(['d', 'Opus 5.5 · Claude Max'])}${L(['d', '~/code/shop'])}</div></div>`;
-const you = text => `<div class="ln wrap band">${esc('❯ ' + text)}</div>`;
-const tool = (name, arg, result, ok = true) => L([ok ? 'g' : 'd', '● '], ['b', name], '(' + arg + ')') + L('  ', ['d', '⎿  ' + result]);
-const say = text => W('', '● ' + text);
-const STARS = '·✢✳✶✻✽';
-const working = (verb, secs, tok) => L(['star', '✻'], ' ', ['or', verb + '…'], ' ', ['d', `(${secs}s · ↑ ${tok} tokens · esc to interrupt)`]);
-const input = (focused, mode = 'auto mode on') => `<div class="term__in"><div class="rule"></div>${L('❯ ', ['cur' + (focused ? '' : ' hollow'), ''])}<div class="rule"></div>${L('  ', ['y', '⏵⏵ ' + mode], ' ', ['d', '(shift+tab to cycle)'])}</div>`;
-
-const SCREENS = {
-  co: (f) => [logo, you('Move the cart total into one function and update the three callers. Run the checkout tests when you are done.'), blank,
-    tool('Read', 'src/checkout/cart.ts', 'Read 214 lines'), blank,
-    tool('Search', 'pattern: "calcTotal", path: "src"', 'Found 3 files'), blank,
-    tool('Update', 'src/checkout/cart.ts', 'Updated src/checkout/cart.ts with 18 additions and 31 removals'), blank,
-    working('Refactoring', 47, '3.1k')].join('') + '</div>' + input(f),
-  auRun: (f) => [logo, you('The auth spec fails about one run in five. Find out why and fix it.'), blank,
-    say('I will run the spec ten times to catch the failure.'), blank,
-    tool('Bash', 'npm test -- auth.spec.ts --repeat 10', '8 passed, 2 failed: "session expires mid-test"'), blank,
-    say('The token is issued with a 1 second lifetime in the test fixture, so a slow run expires it. Raising it to 60 seconds and freezing the clock.'), blank,
-    working('Fixing', 12, '1.4k')].join('') + '</div>' + input(f),
-  au: (f) => [logo, you('The auth spec fails about one run in five. Find out why and fix it.'), blank,
-    say('I will run the spec ten times to catch the failure.'), blank,
-    L(['d', '● '], ['b', 'Bash'], '(npm test -- auth.spec.ts --repeat 10)'), L('  ', ['d', '⎿  Running…']), blank,
-    '<div class="rule perm"></div>', L(' ', ['b', 'Bash command']), blank,
-    L('   npm test -- auth.spec.ts --repeat 10'), L('   ', ['d', 'Run the auth spec ten times to catch the flaky failure']), blank,
-    L(' Do you want to proceed?'),
-    `<div class="ln popt on" data-perm="1">${esc(' ❯ 1. Yes')}</div>`,
-    `<div class="ln popt" data-perm="2">${esc('   2. Yes, and don\'t ask again for npm test commands in ~/code/shop')}</div>`,
-    `<div class="ln popt" data-perm="3">${esc('   3. No, and tell Claude what to do differently ')}<span class="d">(esc)</span></div>`].join('') + '</div>',
-  biRun: (f) => [logo, you('Write the migration that splits invoices into invoices and invoice_lines.'), blank,
-    tool('Read', 'db/schema.sql', 'Read 388 lines'), blank,
-    working('Drafting', 38, '2.2k')].join('') + '</div>' + input(f),
-  bi: (f) => [logo, you('Write the migration that splits invoices into invoices and invoice_lines.'), blank,
-    tool('Read', 'db/schema.sql', 'Read 388 lines'), blank,
-    tool('Write', 'db/migrations/0042_invoice_lines.sql', 'Wrote 38 lines'), blank,
-    tool('Bash', 'npm run db:migrate -- --dry-run', '2 tables changed, 0 errors'), blank,
-    say('Done. Line items move into invoice_lines, and a view named invoices_v1 keeps the old shape for reports. The dry run passes.'), blank,
-    L(['d', '✻ Worked for 2m 14s'])].join('') + '</div>' + input(f),
-  sh: (f) => [L('shop % npm run dev'), blank, L('> shop@0.4.0 dev'), L('> vite'), blank,
-    L('  ', ['g', 'VITE v6.0.3'], '  ', ['d', 'ready in 412 ms']), blank,
-    L('  ', ['g', '➜'], '  ', ['b', 'Local:'], '   ', ['bl', 'http://localhost:5173/']), L('  ', ['g', '➜'], '  ', ['d', 'Network: use --host to expose']),
-    L('  ', ['d', '9:41:07'], ' ', ['bl', '[vite]'], ' hmr update ', ['d', '/src/checkout/cart.ts']),
-    L('shop % ', ['cur' + (f ? '' : ' hollow'), ''])].join('') + '</div>',
-};
-const PEEK = {
-  bi: { reply: 'Done. Line items move into invoice_lines, and a view named invoices_v1 keeps the old shape for reports. The dry run passes.', you: 'Write the migration that splits invoices into invoices and invoice_lines.', status: 'Finished · 1 min ago' },
-  co: { reply: 'Updating the three callers of calcTotal to use the new cartTotal function.', you: 'Move the cart total into one function and update the three callers.', status: 'Working · Update' },
-  au: { reply: 'I will run the spec ten times to catch the failure.', you: 'The auth spec fails about one run in five. Find out why and fix it.', status: 'Needs you · Bash' },
-};
-
-/* ================================================================ the state, and drawing it */
-let userTheme = 'clear-dark';
-function fresh() {
-  return {
-    theme: userTheme, sidebar: false, chips: false,
-    layout: { g: 'g1' }, active: 'g1',
-    groups: { g1: { tabs: ['co', 'au', 'bi'], sel: 'co' } },
-    tabs: {
-      co: { kind: 'claude', title: 'Checkout refactor', status: 'working', screen: 'co' },
-      au: { kind: 'claude', title: 'Fix flaky auth spec', status: 'working', screen: 'auRun' },
-      bi: { kind: 'claude', title: 'Migrate billing tables', status: 'working', screen: 'biRun' },
-    },
-    overlay: null, peek: null, drop: null, ghost: null, toast: null,
-  };
-}
-let s = fresh();
-const win = document.getElementById('win'), frame = document.getElementById('frame');
-
-function applyTheme(id) {
-  const t = T[id], a = t.ansi === 'vs' ? VS : t.ansi;
-  const st = win.style;
-  st.setProperty('--bg', t.bg); st.setProperty('--chrome', t.chrome); st.setProperty('--fg', t.fg); st.setProperty('--sel', t.sel);
-  st.setProperty('--border', t.border); st.setProperty('--accent', t.accent); st.setProperty('--cursor', t.cursor);
-  st.setProperty('--divider', `color-mix(in srgb, ${t.bg} 80%, ${t.fg})`);
-  st.setProperty('--band', t.light ? `color-mix(in srgb, ${t.fg} 10%, ${t.bg})` : a[8]);
-  a.forEach((c, i) => st.setProperty('--a' + i, c));
-  win.classList.toggle('light', !!t.light);
-  document.body.style.background = t.chrome;
-}
-
-function tabHTML(id, g) {
-  const t = s.tabs[id], gr = s.groups[g], sel = gr.sel === id, act = s.active === g;
-  const ico = t.kind === 'web' ? `<span class="ico">${I.globe}</span>` : t.kind === 'shell' ? `<span class="ico">${I.term}</span>`
-    : t.kind === 'codex' ? `<span class="ico">${I.code}</span>` : mark(t.status);
-  return `<div class="tab${sel ? ' sel' : ''}${act ? ' act' : ''}" data-tab="${id}" data-g="${g}">${ico}<span>${esc(t.title)}</span><span class="x">${I.x}</span></div><div class="vhair"></div>`;
-}
-function paneHTML(id, g) {
-  const t = s.tabs[id], focused = s.active === g;
-  if (t.kind === 'web') return `<div class="webbar"><span class="btn">${I.left}</span><span class="btn">${I.right}</span><span class="btn">${I.reload}</span><span class="addr">${esc(t.url)}</span><span class="btn">${I.compass}</span></div><div class="hair"></div>
-    <div class="webview"><div class="shop"><div class="shop__nav"><b>Shop</b><span>Catalogue</span><span>Orders</span><span>Cart (3)</span></div>
-    <div class="shop__main"><h3>Checkout</h3><div><div class="line"><span>Linen shirt · M</span><span>€ 49.00</span></div><div class="line"><span>Canvas tote</span><span>€ 18.00</span></div><div class="line"><span>Shipping</span><span>€ 4.90</span></div><div class="line total"><span>Total</span><span>€ 71.90</span></div></div><span class="shop__pay">Pay € 71.90</span></div></div></div>`;
-  return `<div class="term"><div class="term__out">${SCREENS[t.screen](focused)}</div>`;
-}
-function statusHTML(id) {
-  const t = s.tabs[id];
-  if (t.kind === 'web') return `<div class="statusbar"><span class="stat">${I.globe}${esc(t.host)}</span></div>`;
-  if (t.kind === 'shell') return `<div class="statusbar"><span class="stat">${I.folder}~/code/shop</span><span class="stat">${I.branch}main</span></div>`;
-  const b = { co: 'checkout-total', au: 'fix-auth-flake', bi: 'invoice-lines' }[id] || 'main';
-  const tok = { co: ['148k', '2.1k'], au: ['96k', '1.4k'], bi: ['211k', '3.8k'] }[id] || ['12k', '400'];
-  const extra = s.chips && id === 'co' ? `<span class="chip" data-chip="pr">${I.pull}#482 ${I.okcirc}</span><span class="chip" data-chip="sbx">${I.boat}sbx-checkout<i></i></span>` : '';
-  return `<div class="statusbar" data-status="${id}"><span class="stat">${I.branch}${b}</span><span class="stat">${I.cpu}Opus 5.5</span><span class="stat">${I.up}${tok[0]}</span><span class="stat">${I.down}${tok[1]}</span>${extra}</div>`;
-}
-function groupHTML(g) {
-  const gr = s.groups[g];
-  return `<div class="group" data-group="${g}" style="flex:1 1 0">
-    <div class="tabstrip">${gr.tabs.map(id => tabHTML(id, g)).join('')}<span class="newtab">${I.plus}</span></div>
-    <div class="hair"></div>
-    <div class="pane">${paneHTML(gr.sel, g)}</div>
-    ${statusHTML(gr.sel)}</div>`;
-}
-function nodeHTML(n) {
-  if (n.g) return groupHTML(n.g);
-  return `<div class="split${n.dir === 'v' ? ' v' : ''}">${n.kids.map((k, i) => `${i ? '<div class="pdiv"></div>' : ''}<div style="flex:${n.fr[i]} 1 0;min-width:0;min-height:0;display:flex">${nodeHTML(k)}</div>`).join('')}</div>`;
-}
-function sidebarHTML() {
-  const ids = Object.keys(s.tabs).filter(id => s.tabs[id].kind === 'claude');
-  const busy = ids.filter(id => s.tabs[id].status === 'working'), rest = ids.filter(id => s.tabs[id].status !== 'working');
-  const row = id => `<div class="srow${s.tabs[id].status === 'done' ? ' att' : ''}${s.groups[s.active] && s.groups[s.active].sel === id ? ' sel' : ''}" data-row="${id}"><span>${esc(s.tabs[id].title)}</span>${mark(s.tabs[id].status)}</div>`;
-  return `<aside class="sidebar"><div class="sb__head">SHOP<span class="plus">${I.plus}</span></div>
-    <div class="sb__sec">WAITING FOR YOU <span class="count">${rest.length + 1}</span></div>
-    <div class="sb__rows">${rest.map(row).join('')}<div class="srow"><span>Onboarding emails</span></div></div>
-    <div class="hair"></div><div class="sb__busy">${S(9, '<path d="M2.5 7.5L6 4l3.5 3.5"/>', 'stroke-width="1.6"')} BUSY <span class="count">${busy.length}</span>${busy.length ? spinner : ''}</div></aside><div class="vhair"></div>`;
-}
-
-/* the palette's rows, by mode */
-const PAL_MAIN = [
-  { id: 'co', st: 'working', t: 'Checkout refactor', sub: '~/code/shop', r: 'running' },
-  { id: 'au', st: 'waiting', t: 'Fix flaky auth spec', sub: '~/code/shop' },
-  { id: 'bi', st: 'done', t: 'Migrate billing tables', sub: '~/code/shop' },
-  { id: '-', t: 'Onboarding emails', sub: '~/code/api', r: 'recent' },
-  { id: '-', t: 'Sandbox guide', sub: '~/code/docs' },
-  { id: 'theme', icon: I.compass, t: 'Change Theme…', r: '' },
-  { id: '-', icon: I.code, t: 'New Codex Session' },
-  { id: '-', icon: I.code, t: 'New Antigravity Session' },
-  { id: '-', icon: I.globe, t: 'Web: Open URL…' },
-];
-function overlayHTML() {
-  const o = s.overlay; if (!o) return '';
-  if (o.kind === 'palette') {
-    const ph = o.mode === 'themes' ? 'Select Color Theme  ·  ↑↓ preview  ·  ⏎ keep  ·  esc back' : 'Search sessions by name or project, or type > for commands';
-    let rows;
-    if (o.mode === 'themes') rows = THEME_IDS.map((id, i) => `<div class="prow${i === o.index ? ' on' : ''}" data-theme="${id}"><span class="lead"></span><span class="t">${esc(T[id].name)}</span>${id === userTheme ? '<span class="r">current</span>' : ''}</div>`);
-    else {
-      const q = o.query.toLowerCase();
-      rows = PAL_MAIN.filter(r => !q || (r.t + ' ' + (r.sub || '')).toLowerCase().includes(q)).map((r, i) =>
-        `<div class="prow${i === o.index ? ' on' : ''}" data-pal="${r.id}"><span class="lead">${r.st ? mark(r.st) : (r.icon || '')}</span><span class="t">${esc(r.t)}</span>${r.sub ? `<span class="s">${esc(r.sub)}</span>` : ''}<span class="r">${r.id === 'theme' ? esc(T[s.theme].name) : (r.r || '')}</span></div>`);
-    }
-    return `<div class="overlay" data-overlay="palette"><div class="field">${o.query ? esc(o.query) : `<span class="ph">${ph}</span>`}${o.query ? '<span class="caret"></span>' : ''}</div>${rows.join('')}</div>`;
-  }
-  if (o.kind === 'quick') {
-    const targets = [['co', 'Checkout refactor', '⌘1'], ['au', 'Fix flaky auth spec', '⌘2'], ['bi', 'Migrate billing tables', '⌘3']];
-    return `<div class="overlay" data-overlay="quick"><div class="field">${o.text ? esc(o.text) + '<span class="caret"></span>' : '<span class="ph">Message a session, or ⇥ to pick several</span>'}</div>
-      <div class="qsec">SESSIONS</div>${targets.map(([id, t, k], i) => `<div class="prow${i === o.index ? ' on' : ''}" data-q="${id}"><span class="lead"><span class="tick${o.ticked.includes(id) ? ' on' : ''}">${o.ticked.includes(id) ? I.tick : ''}</span></span><span class="t">${t}</span><span class="r">${k}</span></div>`).join('')}
-      <div class="prow" data-q="new"><span class="lead">${I.plus}</span><span class="t">New session with this message</span><span class="r">⌘N</span></div>
-      <div class="qfoot">↵ send or open   ⇥ add to broadcast   ⌘↵ new session   esc close</div></div>`;
-  }
-  return '';
-}
-function peekHTML() {
-  if (!s.peek) return '';
-  const p = PEEK[s.peek], t = s.tabs[s.peek];
-  return `<div class="peek" data-peek="${s.peek}"><div class="peek__t">${mark(t.status)}${esc(t.title)}</div><div class="peek__s">${p.status}</div><div class="peek__r">${esc(p.reply)}</div><div class="peek__you"><b>You</b>${esc(p.you)}</div></div>`;
-}
-
-let starI = 0;
-function render() {
-  applyTheme(s.theme);
-  win.innerHTML = `<div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><b>shop</b><span class="dash">—</span><span>~/code/shop</span><span class="tb-right"><a class="tb-gh" href="https://github.com/fiberevm/studio">GitHub</a><button type="button" class="nudge" aria-haspopup="menu" aria-expanded="false"><svg width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="6" fill="currentColor" opacity=".9"/><path d="M6 3v5M3.8 6l2.2 2.2L8.2 6" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Download Studio for macOS<svg class="chev" width="8" height="8" viewBox="0 0 8 8"><path d="M1.5 3l2.5 2.5L6.5 3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div><div class="hair"></div>
-    <div class="wbody">${s.sidebar ? sidebarHTML() : ''}<div class="layout">${nodeHTML(s.layout)}</div></div>
-    ${overlayHTML()}${peekHTML()}${s.drop ? `<div class="drop" style="${s.drop}"></div>` : ''}${s.toast ? `<div class="toast">${esc(s.toast)}</div>` : ''}`;
-  if (s.peek) placePeek();
-  win.querySelectorAll('.star').forEach(el => { el.textContent = STARS[starI % STARS.length]; });
-  win.querySelectorAll('.term__out').forEach(el => { el.scrollTop = el.scrollHeight; });
-}
-// the working star turns like Claude Code's
-setInterval(() => { starI++; win.querySelectorAll('.star').forEach(el => { el.textContent = STARS[starI % STARS.length]; }); }, 160);
-
-function rel(el) { // an element's box in the window's own (unscaled) points
-  const w = win.getBoundingClientRect(), r = el.getBoundingClientRect(), k = scale;
-  return { x: (r.left - w.left) / k, y: (r.top - w.top) / k, w: r.width / k, h: r.height / k };
-}
-function placePeek() {
-  const tab = win.querySelector(`.tab[data-tab="${s.peek}"]`), card = win.querySelector('.peek');
-  if (!tab || !card) return;
-  const r = rel(tab), Wd = win.offsetWidth;
-  card.style.left = Math.max(0, Math.min(r.x, Wd - 400)) + 'px'; card.style.top = (r.y + r.h + 4) + 'px';
-}
-
-/* ================================================================ fitting the window to the screen */
-let scale = 1;
-const intro = document.getElementById('intro');
-function fit() {
-  // the window is the page; below 820 points wide it is drawn smaller, so its layout never squeezes
-  scale = Math.min(1, innerWidth / 820);
-  const Wd = innerWidth / scale, Hd = innerHeight / scale;
-  win.style.width = Wd + 'px'; win.style.height = Hd + 'px'; win.style.transform = `scale(${scale})`;
-  intro.style.top = 29 * scale + 'px';   // the title bar, and its download, stay visible over the opening
-  if (s.peek) placePeek();
-}
-addEventListener('resize', fit);
-
-/* ================================================================ the demo: a pointer shows where to click, a line types itself */
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const introH = intro.querySelector('b'), introS = intro.querySelector('span');
-const ptr = document.getElementById('ptr'), cap = document.getElementById('say'), capText = cap.querySelector('span'), ghost = document.getElementById('ghost');
-class Stop extends Error {}
-let gen = 0, demoOn = false, idleT, px = innerWidth * .55, py = innerHeight * .6;
-const sleep = ms => new Promise(r => setTimeout(r, reduced ? Math.min(ms, 300) : ms));
-async function wait(g, ms) { await sleep(ms); if (g !== gen) throw new Stop(); }
-function placeCap() {
-  const w = cap.offsetWidth, h = cap.offsetHeight;
-  let x = px + 20, y = py + 28;
-  if (x + w > innerWidth - 12) x = px - w - 16;
-  if (y + h > innerHeight - 12) y = py - h - 16;
-  cap.style.left = Math.max(12, x) + 'px'; cap.style.top = Math.max(12, y) + 'px';
-}
-function ease(el, dur) { el.style.transition = reduced || !dur ? 'opacity .3s' : `left ${dur}ms cubic-bezier(.5,0,.2,1), top ${dur}ms cubic-bezier(.5,0,.2,1), opacity .3s`; }
-function setPtr(x, y, dur) { px = x; py = y; ease(ptr, dur); ease(cap, dur); ptr.style.left = x + 'px'; ptr.style.top = y + 'px'; placeCap(); }
-function at(sel, fx = .5, fy = .5) {
-  const el = win.querySelector(sel); if (!el) return [px, py];
-  const r = el.getBoundingClientRect(); return [r.left + r.width * fx, r.top + r.height * fy];
-}
-const scr = (x, y) => { const w = win.getBoundingClientRect(); return [w.left + x * scale, w.top + y * scale]; };
-async function move(g, sel, fx, fy, dur = 850) { const [x, y] = at(sel, fx, fy); setPtr(x, y, dur); await wait(g, dur + 60); }
-async function click(g) {
-  ptr.classList.add('down');
-  const rip = document.createElement('i'); rip.className = 'rip'; rip.style.left = px + 'px'; rip.style.top = py + 'px';
-  document.body.appendChild(rip); setTimeout(() => rip.remove(), 600);
-  await wait(g, 140); ptr.classList.remove('down'); await wait(g, 120);
-}
-async function line(g, text) {
-  cap.classList.add('on'); capText.textContent = '';
-  for (let i = 1; i <= text.length; i++) { capText.textContent = text.slice(0, i); placeCap(); if (!reduced) await wait(g, 36); }
-}
-async function typeIn(g, set, text, every = 45) { for (let i = 1; i <= text.length; i++) { set(text.slice(0, i)); render(); await wait(g, every); } }
-
-function split(st) { st.layout = { dir: 'h', kids: [{ g: 'g1' }, { g: 'g2' }], fr: [.56, .44] }; st.groups.g1 = { tabs: ['co', 'au'], sel: st.groups.g1.sel === 'bi' ? 'co' : st.groups.g1.sel }; st.groups.g2 = { tabs: ['bi'], sel: 'bi' }; st.active = 'g2'; }
-function addTerminal(st) { st.layout.kids[1] = { dir: 'v', kids: [{ g: 'g2' }, { g: 'g3' }], fr: [.52, .48] }; st.groups.g3 = { tabs: ['sh'], sel: 'sh' }; st.tabs.sh = { kind: 'shell', title: 'zsh — shop', screen: 'sh' }; st.active = 'g3'; }
-
-async function demo(g) {
-  {
-    s = fresh(); render(); cap.classList.remove('on'); ptr.classList.add('on');
-    setPtr(innerWidth * .5, innerHeight * .62, 0); ptr.classList.remove('on');
-    // first, what it is: typed in the middle, then the show
-    intro.classList.add('on'); introH.textContent = ''; introS.textContent = '';
-    await wait(g, 500);
-    for (const [el, text, every] of [[introH, 'All your coding agents in one window.', 55], [introS, 'Studio for Mac  ·  Claude Code, Codex and Antigravity', 22]]) {
-      for (let i = 1; i <= text.length; i++) { el.textContent = text.slice(0, i); if (!reduced) await wait(g, every); }
-      await wait(g, 350);
-    }
-    await wait(g, 1500);
-    intro.classList.remove('on'); ptr.classList.add('on');
-    await wait(g, 700);
-
-    await move(g, '.tab[data-tab="co"]', .55, .6);
-    await line(g, 'Every tab is an agent');
-    await wait(g, 1500);
-
-    s.tabs.au.status = 'waiting'; s.tabs.au.screen = 'au'; render();
-    await move(g, '.tab[data-tab="au"]', .5, .6, 650);
-    await line(g, 'Red: it needs you');
-    await wait(g, 900);
-    s.tabs.bi.status = 'done'; s.tabs.bi.screen = 'bi'; render();
-    await line(g, '⌘J jumps right to it');
-    await wait(g, 700); await click(g);
-    selectTab('au'); render();
-    await wait(g, 1800);
-
-    await move(g, '.tab[data-tab="bi"]', .55, .6);
-    await line(g, 'Hover to peek');
-    s.peek = 'bi'; render(); await wait(g, 2000); s.peek = null; render();
-
-    // drag the tab to the right half
-    await line(g, 'Drag to split');
-    const t = T[s.theme], tr = rel(win.querySelector('.tab[data-tab="bi"]')), Wd = win.offsetWidth, Hd = win.offsetHeight;
-    const [gx, gy] = scr(tr.x, tr.y);
-    Object.assign(ghost.style, { transition: 'none', left: gx + 'px', top: gy + 'px', transform: `scale(${scale})`, background: t.bg, color: t.fg, opacity: .94 });
-    ghost.querySelector('span').textContent = s.tabs.bi.title;
-    ptr.classList.add('down'); await wait(g, 200);
-    const [ex, ey] = scr(Wd * .7, Hd * .45);
-    ease(ghost, 950); ghost.style.left = ex - 60 * scale + 'px'; ghost.style.top = ey - 17 * scale + 'px';
-    s.drop = `left:${Wd * .56}px;top:64px;width:${Wd * .44}px;height:${Hd - 64}px`; render();
-    setPtr(ex, ey, 950); await wait(g, 1050);
-    ptr.classList.remove('down'); ghost.style.opacity = 0; s.drop = null; split(s); render();
-    await wait(g, 900);
-
-    await move(g, '.group[data-group="g2"] .pane', .5, .72);
-    await line(g, '⌃` opens a terminal');
-    await wait(g, 800); addTerminal(s); render(); await wait(g, 1300);
-
-    await move(g, '.group[data-group="g2"] .newtab', .5, .5);
-    await line(g, 'Open your app beside it'); await click(g);
-    s.groups.g2.tabs.push('wb'); s.tabs.wb = { kind: 'web', title: 'New tab', url: '', host: 'localhost' }; s.groups.g2.sel = 'wb'; s.active = 'g2'; render();
-    await move(g, '.addr', .2, .5, 500);
-    await typeIn(g, v => { s.tabs.wb.url = v; }, 'localhost:5173/checkout', 40);
-    s.tabs.wb.url = 'http://localhost:5173/checkout'; s.tabs.wb.title = 'Shop — Checkout'; render();
-    await wait(g, 1400);
-
-    await move(g, '.titlebar', .45, .6);
-    await line(g, '⌘P finds any session');
-    await wait(g, 400);
-    s.overlay = { kind: 'palette', mode: 'main', query: '', index: 0 }; render();
-    await wait(g, 600);
-    await typeIn(g, v => { s.overlay.query = v; }, 'bill', 110);
-    await move(g, '.prow.on', .3, .5, 600); await click(g);
-    s.overlay = null; selectTab('bi'); render();
-    await wait(g, 900);
-
-    await line(g, '⇧⌘K messages many');
-    s.overlay = { kind: 'quick', text: '', ticked: ['co'], index: 0 }; render();
-    await typeIn(g, v => { s.overlay.text = v; }, 'rebase on main and rerun the tests', 38);
-    await move(g, '.prow[data-q="au"] .tick', .5, .5, 600); await click(g);
-    s.overlay.ticked = ['co', 'au']; s.overlay.index = 1; render();
-    await wait(g, 700);
-    s.overlay = null; s.tabs.co.status = 'working'; s.tabs.au.status = 'working'; s.tabs.au.screen = 'auRun'; s.toast = 'Sent to 2 sessions'; render();
-    await wait(g, 1500); s.toast = null; render();
-
-    await move(g, '.titlebar', .45, .6, 600);
-    await line(g, 'Nine themes, live');
-    s.overlay = { kind: 'palette', mode: 'themes', query: '', index: 0 }; render();
-    for (const id of ['dark-modern', 'monokai', 'light-plus', 'github-dark', 'one-dark-pro']) {
-      await move(g, `.prow[data-theme="${id}"]`, .2, .5, 420);
-      s.overlay.index = THEME_IDS.indexOf(id); s.theme = id; render(); await wait(g, 700);
-    }
-    await click(g); s.overlay = null; render(); await wait(g, 900);
-
-    await line(g, '⌘B: who is waiting');
-    s.sidebar = true; render();
-    await move(g, '.sidebar', .45, .22, 700); await wait(g, 1800);
-
-    // the end: dark out the window, then the download
-    ptr.classList.remove('on'); cap.classList.remove('on');
-    document.getElementById('end').classList.add('on');
-  }
-}
-function start() { gen++; document.getElementById('end').classList.remove('on'); demo(gen).catch(e => { if (!(e instanceof Stop)) console.error(e); }); }
-document.getElementById('again').addEventListener('click', start);
-
-function selectTab(id, g) {
-  g = g || Object.keys(s.groups).find(k => s.groups[k].tabs.includes(id));
-  if (!g) return;
-  s.groups[g].sel = id; s.active = g; s.peek = null;
-  if (s.tabs[id].status === 'done') s.tabs[id].status = 'idle';   // reading it clears the unread mark, like the app
-}
-
-fit(); start();
-if (document.fonts) document.fonts.ready.then(fit);
-})();
-</script>
 </body>
 </html>
