@@ -43,9 +43,6 @@ for b in Studio studio-mcp studio-attach; do strip -x "$APP/Contents/MacOS/$b" 2
 # Studio's Claude plugin (skills), loaded into every session it starts with --plugin-dir
 rm -rf "$APP/Contents/Resources/.StudioPlugin.new" && cp -R Resources/StudioPlugin "$APP/Contents/Resources/.StudioPlugin.new" \
   && rm -rf "$APP/Contents/Resources/StudioPlugin" && mv "$APP/Contents/Resources/.StudioPlugin.new" "$APP/Contents/Resources/StudioPlugin"
-# AWS Lambda MicroVMs sandbox image (agent + Dockerfile + one-time setup script)
-rm -rf "$APP/Contents/Resources/.MicroVMAgent.new" && cp -R Resources/MicroVMAgent "$APP/Contents/Resources/.MicroVMAgent.new" \
-  && rm -rf "$APP/Contents/Resources/MicroVMAgent" && mv "$APP/Contents/Resources/.MicroVMAgent.new" "$APP/Contents/Resources/MicroVMAgent"
 # Sparkle (in-app updates): the universal framework from the package's binary artifact, symlinks intact
 SPARKLE=.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework
 [[ -d "$SPARKLE" ]] || { echo "build-app.sh: no Sparkle.framework at $SPARKLE (swift package resolve)" >&2; exit 1; }

@@ -5,11 +5,6 @@ enum Pref {
     static let closeTabEndsSession = "closeTabEndsSession"          // Bool, default true
     static let keepSessionsAlive = "keepSessionsAlive"              // Bool, default true (needs tmux)
     static let nativePermissionMode = "nativePermissionMode"        // "" = same as the session
-    static let sandboxEnabled = "sandbox.boat.enabled"              // Bool, default true
-    static let sandboxType = "sandbox.boat.type"                    // small/default/large/xlarge
-    static let sandboxTTL = "sandbox.boat.ttlMinutes"               // Int, 0 = provider default
-    static let sandboxEnvironment = "sandbox.boat.environment"      // "" = account default
-    static let sandboxPolicy = "sandbox.policy"                     // "auto" (default) | "ask"
     static let defaultAgent = "defaultAgent"                        // Agent raw value, default "claude"
     static let autoCloseEmptyPanes = "autoCloseEmptyPanes"          // Bool, default true
 
@@ -56,7 +51,7 @@ struct SettingsView: View {
     }()
 
     enum Section: String, CaseIterable, Identifiable {
-        case appearance = "Appearance", agents = "Agents", workers = "Workers", sessions = "Sessions", worktrees = "Worktrees", sandboxes = "Sandboxes", secrets = "Secrets", account = "Account", updates = "Updates", telemetry = "Telemetry", about = "About"
+        case appearance = "Appearance", agents = "Agents", workers = "Workers", sessions = "Sessions", worktrees = "Worktrees", secrets = "Secrets", account = "Account", updates = "Updates", telemetry = "Telemetry", about = "About"
         var id: String { rawValue }
         var icon: String {
             switch self {
@@ -64,7 +59,6 @@ struct SettingsView: View {
             case .agents: return "terminal"
             case .workers: return "server.rack"
             case .sessions: return "rectangle.stack"
-            case .sandboxes: return "sailboat"
             case .worktrees: return "arrow.triangle.branch"
             case .secrets: return "key"
             case .account: return "person.crop.circle"
@@ -98,7 +92,6 @@ struct SettingsView: View {
                         case .agents: AgentSettings()
                         case .workers: WorkerSettings()
                         case .sessions: SessionSettings()
-                        case .sandboxes: SandboxSettings(registry: store.sandboxes)
                         case .worktrees: WorktreeSettings()
                         case .secrets: SecretSettings()
                         case .account: AccountSettings()
@@ -647,209 +640,6 @@ struct StartBranchSettings: View {
             choice = Dictionary(uniqueKeysWithValues: found.map { ($0.path, Worktrees.startBranch($0.path)) })
             repos = found
         }
-    }
-}
-
-// MARK: - Sandboxes
-
-private struct SandboxSettings: View {
-    @ObservedObject var registry: SandboxRegistry
-    @AppStorage(Pref.sandboxEnabled) private var enabled = true
-    @AppStorage(Pref.sandboxType) private var type = "small"
-    @AppStorage(Pref.sandboxTTL) private var ttl = 60
-    @AppStorage(Pref.sandboxEnvironment) private var environment = ""
-    @AppStorage(Pref.sandboxPolicy) private var policy = "auto"
-    @AppStorage("sandbox.defaultProvider") private var defaultProvider = "boat"
-    @State private var status: [String: Any]?
-    @State private var loading = false
-    @State private var checked = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Claude sessions in Studio can run work in remote sandboxes through Studio's sandbox tools. Each session's sandboxes show in its status bar.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-
-            Group_(title: "Providers")
-            providerCard
-            AWSProviderCard(provider: registry.aws)
-            Row(title: "Default provider", detail: "Where new sandboxes go unless Claude or you pick one.") {
-                Picker("", selection: $defaultProvider) {
-                    Text("Boat").tag("boat")
-                    Text("AWS Lambda MicroVMs").tag("aws")
-                }
-                .labelsHidden().pickerStyle(.segmented).frame(width: 300)
-            }
-
-            Group_(title: "When Claude uses sandboxes")
-            Row(title: "Policy", detail: policy == "auto"
-                    ? "Claude may create a sandbox on its own for builds, tests and risky commands, and stops it when done."
-                    : "Claude uses a session's existing sandboxes, and creates one only when you ask.") {
-                Picker("", selection: $policy) {
-                    Text("When helpful").tag("auto")
-                    Text("Only when I ask").tag("ask")
-                }
-                .labelsHidden().pickerStyle(.segmented).frame(width: 240)
-            }
-
-            Group_(title: "New sandboxes")
-            Row(title: "Machine size", detail: "small: 2 vCPU / 4 GB, half rate · default: 4 / 8 · large: 8 / 16, 2× · xlarge: 16 / 32") {
-                Picker("", selection: $type) {
-                    ForEach(["small", "default", "large", "xlarge"], id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden().fixedSize()
-            }
-            Row(title: "Auto-stop after", detail: "Stops (and snapshots) an idle sandbox so it doesn't keep billing. 0 uses Boat's default.") {
-                Stepper(ttl == 0 ? "Boat default" : "\(ttl) min", value: $ttl, in: 0...1440, step: 15)
-            }
-            Row(title: "Environment", detail: "A named Boat environment (repos, env vars, secrets). Empty uses your default.") {
-                TextField("base", text: $environment).textFieldStyle(.roundedBorder).frame(width: settingsMenuWidth)
-            }
-        }
-        .task { await load() }
-    }
-
-    private var providerCard: some View {
-        let installed = registry.boat.installed
-        let account = status?["account"] as? [String: Any]
-        let signedIn = account?["signedIn"] as? Bool ?? false
-        return HStack(alignment: .top, spacing: 14) {
-            Image(systemName: "sailboat.fill").font(.system(size: 22)).foregroundStyle(.secondary).frame(width: 34)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text("Boat").font(.system(size: 14, weight: .semibold))
-                    Text("boat.dev").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                if !installed {
-                    Text("The boat CLI isn't installed.").font(.system(size: 12)).foregroundStyle(.secondary)
-                } else if loading && status == nil {
-                    Text("Checking…").font(.system(size: 12)).foregroundStyle(.secondary)
-                } else if signedIn {
-                    let who = account?["identifier"] as? String ?? ""
-                    let plan = account?["plan"] as? String ?? ""
-                    Text("Signed in as \(who)\(plan.isEmpty ? "" : " · \(plan)")").font(.system(size: 12)).foregroundStyle(.secondary)
-                    if let hours = status?["creditHours"] as? Double {
-                        Text(String(format: "%.0f hours of credit left", hours)).font(.system(size: 12)).foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text("Not signed in.").font(.system(size: 12)).foregroundStyle(.secondary)
-                }
-                HStack(spacing: 8) {
-                    if !installed {
-                        Button("Get Boat…") { NSWorkspace.shared.open(URL(string: "https://boat.dev")!) }
-                    } else {
-                        if !signedIn && !loading { Button("Sign In…") { runInTerminal("boat login") } }
-                        Button("Dashboard") { NSWorkspace.shared.open(URL(string: "https://boat.dev/dashboard")!) }
-                        Button("Refresh") { Task { await load() } }
-                    }
-                }
-                .padding(.top, 4)
-            }
-            Spacer()
-            // Off while Boat isn't connected (the stored choice comes back once it is).
-            let connected = installed && (signedIn || !checked)
-            StudioToggle(isOn: Binding(get: { enabled && connected }, set: { enabled = $0 }))
-                .disabled(!connected)
-                .help(!connected ? "Sign in to Boat to use its sandboxes"
-                      : enabled ? "Sessions can use Boat sandboxes" : "Sandbox tools are turned off")
-        }
-        .padding(14)
-        .background(SwiftUI.Color(nsColor: Theme.chrome))
-        .overlay(Rectangle().stroke(SwiftUI.Color(nsColor: Theme.paneDivider), lineWidth: 1))
-        .padding(.top, 6)
-    }
-
-    private func load() async {
-        guard registry.boat.installed else { return }
-        loading = true
-        status = await registry.boat.status()
-        loading = false
-        checked = true
-    }
-
-    private func runInTerminal(_ cmd: String) {
-        let script = "tell application \"Terminal\" to do script \"\(cmd)\"\ntell application \"Terminal\" to activate"
-        NSAppleScript(source: script)?.executeAndReturnError(nil)
-    }
-}
-
-/// AWS Lambda MicroVMs: account, region/profile, the Studio image, Set Up.
-private struct AWSProviderCard: View {
-    let provider: AWSMicroVMProvider
-    @AppStorage("sandbox.aws.enabled") private var enabled = true
-    @AppStorage("sandbox.aws.profile") private var profile = ""
-    @AppStorage("sandbox.aws.region") private var region = ""
-    @AppStorage("sandbox.aws.imageArn") private var imageArn = ""
-    @State private var account: String?
-    @State private var checking = false
-    @State private var checked = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: "cloud").font(.system(size: 22)).foregroundStyle(.secondary).frame(width: 34)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text("AWS Lambda MicroVMs").font(.system(size: 14, weight: .semibold))
-                    Text("Firecracker VMs · up to 8 h · suspend/resume").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                Group {
-                    if !provider.cliInstalled { Text("The AWS CLI isn't installed (brew install awscli).") }
-                    else if checking && account == nil { Text("Checking credentials…") }
-                    else if let account { Text("AWS account \(account)") }
-                    else { Text("No AWS credentials. Run `aws login` (or set a profile below).") }
-                    Text(imageArn.isEmpty ? "Studio image not set up yet." : "Image: \(imageArn.split(separator: ":").last ?? "")")
-                }
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    TextField("profile (default)", text: $profile).textFieldStyle(.roundedBorder).frame(width: 140)
-                    TextField("region (us-east-1)", text: $region).textFieldStyle(.roundedBorder).frame(width: 140)
-                }
-                HStack(spacing: 8) {
-                    if !provider.cliInstalled {
-                        Button("Get the AWS CLI…") { NSWorkspace.shared.open(URL(string: "https://aws.amazon.com/cli/")!) }
-                    } else {
-                        if account == nil { Button("Sign In…") { runInTerminal("aws login" + (profile.isEmpty ? "" : " --profile \(profile)")) } }
-                        Button(imageArn.isEmpty ? "Set Up…" : "Rebuild Image…") { runSetup() }
-                            .help("Creates an S3 bucket, two IAM roles and the studio-sandbox MicroVM image in your account")
-                        Button("Refresh") { Task { await check() } }
-                    }
-                }
-                .padding(.top, 2)
-            }
-            Spacer()
-            // Off while AWS isn't connected (the stored choice comes back once it is).
-            let connected = provider.installed && (account != nil || !checked)
-            StudioToggle(isOn: Binding(get: { enabled && connected }, set: { enabled = $0 }))
-                .disabled(!connected)
-                .help(!connected ? "Sign in to AWS and set up the image to use MicroVMs"
-                      : enabled ? "Sessions can use AWS MicroVMs" : "AWS MicroVMs are turned off")
-        }
-        .padding(14)
-        .background(SwiftUI.Color(nsColor: Theme.chrome))
-        .overlay(Rectangle().stroke(SwiftUI.Color(nsColor: Theme.paneDivider), lineWidth: 1))
-        .padding(.top, 8)
-        .task { await check() }
-    }
-
-    private func check() async {
-        checking = true
-        account = (await provider.status())?["account"] as? String
-        checking = false
-        checked = true
-    }
-
-    /// Runs Resources/MicroVMAgent/setup.sh in Terminal so you see what it creates.
-    private func runSetup() {
-        guard let dir = Bundle.main.resourcePath.map({ $0 + "/MicroVMAgent" }) else { return }
-        var env = "STUDIO_DOMAIN=\(Bundle.main.bundleIdentifier ?? "dev.local.studio")"
-        if !profile.isEmpty { env += " AWS_PROFILE=\(profile)" }
-        if !region.isEmpty { env += " AWS_REGION=\(region)" }
-        runInTerminal("\(env) bash '\(dir)/setup.sh'")
-    }
-
-    private func runInTerminal(_ cmd: String) {
-        let escaped = cmd.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        let script = "tell application \"Terminal\" to do script \"\(escaped)\"\ntell application \"Terminal\" to activate"
-        NSAppleScript(source: script)?.executeAndReturnError(nil)
     }
 }
 

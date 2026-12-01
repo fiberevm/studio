@@ -189,7 +189,7 @@ func canonicalPath(_ p: String) -> String {
 }
 
 /// Gives agy Studio's tools and skills. agy has no per-session MCP option, so Studio installs a small agy plugin
-/// (once, when you ask, in Settings → Agents): the Studio and Sandbox skills plus the studio MCP server. agy passes
+/// (once, when you ask, in Settings → Agents): Studio's skills plus the studio MCP server. agy passes
 /// its environment to MCP servers, so each agy tab's tools know which tab they're in.
 enum AgyPlugin {
     static let name = "studio"
@@ -228,7 +228,7 @@ enum AgyPlugin {
         try? fm.removeItem(at: dir)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let manifest: [String: Any] = ["name": name, "version": "1.0.0",
-                                       "description": "Studio: drive the editor (tabs, splits, terminals, web panels, workers) and sandboxes."]
+                                       "description": "Studio: drive the editor (tabs, splits, terminals, web panels, workers)."]
         try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted]).write(to: dir.appendingPathComponent("plugin.json"))
         if let src = StudioControl.pluginDir {
             try fm.copyItem(atPath: src + "/skills", toPath: dir.appendingPathComponent("skills").path)

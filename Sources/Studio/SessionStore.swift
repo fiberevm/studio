@@ -32,8 +32,6 @@ final class SessionStore: ObservableObject {
     }
 
     @Published private(set) var stats: [String: TranscriptStats] = [:]   // by sessionId
-    /// Remote sandboxes (boat.dev) each session uses.
-    let sandboxes = SandboxRegistry()
     @Published private(set) var prs: [String: [PRInfo]] = [:]            // by sessionId
     private let prMonitor = PRMonitor()
     /// Every past session on disk, loaded lazily for the command palette.
@@ -623,7 +621,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// A plain terminal (⌃`) in the folder; not a Claude session, so it isn't listed or restored.
-    /// A web panel tab (opened by ⌘P → Open URL, the open_url MCP tool, or a sandbox's desktop/URL).
+    /// A web panel tab (opened by ⌘P → Open URL, or the open_url MCP tool).
     func newWeb(_ url: URL?, cwd: String) -> TerminalSession {
         let t = TerminalSession(cwd: cwd, claudeArgs: [], sessionId: nil, fontSize: fontSize, kind: .web)
         t.url = url

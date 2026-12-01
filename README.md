@@ -14,7 +14,7 @@ Studio tells you which session needs you next, so you can keep six agents busy w
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Built with SwiftTerm](https://img.shields.io/badge/terminal-SwiftTerm-555)](https://github.com/migueldeicaza/SwiftTerm)
 
-[Website](https://fiberevm.github.io/studio/) · [Features](#features) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Sandboxes](#sandboxes) · [Workers](#workers) · [Studio MCP](#studio-mcp) · [How it works](#how-it-works) · [Contributing](#contributing)
+[Website](https://fiberevm.github.io/studio/) · [Features](#features) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Studio Cloud](#studio-cloud) · [Workers](#workers) · [Studio MCP](#studio-mcp) · [How it works](#how-it-works) · [Contributing](#contributing)
 
 <img src="docs/screenshot.png" alt="Studio: a Claude session in the native view, a web panel showing Boat's docs, and a terminal, in split panes" width="900">
 
@@ -71,9 +71,9 @@ Everything here is about one thing: spending your attention only where a session
 | 📡 | **Running shells and servers** | Dev servers, watchers and long commands an agent started in the background show up in its status bar, each with what it runs and the port it listens on. Click one to open `localhost:<port>` in a split or the browser, copy its command, or stop it. |
 | 🗂 | **File tree** | A file tab shows the project's files on its left, like VS Code's Explorer: folders expand in place, the open file is highlighted, and new files appear on their own. Click a file to open it; drag the edge to resize; the sidebar button in the status bar hides it. The header above the tree names the checkout it shows (its branch) and switches between the project folder and its worktrees, so you can browse what a session changed in its own worktree. Markdown files get a **Preview** button (rendered like on GitHub, images and tables included, following the file as it changes), and images open in a viewer with zoom, fit and a checkerboard behind transparency. **Files** in the + menu (<kbd>⇧⌘E</kbd>, also in <kbd>⌘P</kbd> and <kbd>⇧⌘K</kbd>) opens a tab with just the tree; the file you pick opens in that tab. |
 | 🔑 | **Secrets** ([more ↓](#secrets)) | Agents use API keys, tokens and passwords without ever seeing them. A session asks for one by name and you type it into a Studio panel; commands get it as an environment variable and Studio scrubs it from their output, so it never lands in a conversation or transcript. Each secret can expire. |
-| 🌐 | **Web panels** | Open a page in a tab or split, right next to your sessions: a dev server, a sandbox URL, a PR, docs. Back, forward, reload, an editable address bar, and Open in browser; web tabs come back after a restart. Agents open them with `open_url` and drive them like a person: read the page and its numbered elements, click, type and submit, wait, go back, screenshot, or run JavaScript (`web_*` tools). A sandbox's **Open Desktop** shows its desktop in a panel. From ⌘P → *Web: Open URL…*. |
+| 🌐 | **Web panels** | Open a page in a tab or split, right next to your sessions: a dev server, a PR, docs. Back, forward, reload, an editable address bar, and Open in browser; web tabs come back after a restart. Agents open them with `open_url` and drive them like a person: read the page and its numbered elements, click, type and submit, wait, go back, screenshot, or run JavaScript (`web_*` tools). From ⌘P → *Web: Open URL…*. |
 | 🖼 | **Drop to paste** | Drag files or screenshots onto a session to paste their paths into the prompt. |
-| ⛵ | **Sandboxes** ([more ↓](#sandboxes)) | Every session can run work in a remote Linux sandbox through `sandbox_*` MCP tools: create one (the project is pushed in), run commands and servers, get an HTTPS URL for a port, open a shell in a split. Claude uses sandboxes when they help (configurable), and deletes one only when you ask. The sandboxes a session uses show as chips in its status bar, with live state and Open Terminal / Desktop / Stop / Resume / Delete. |
+| ☁️ | **Studio Cloud** ([more ↓](#studio-cloud)) | Type `/cloud` in a session and it moves to a cloud sandbox: the repository is synced (uncommitted and untracked files included), the conversation goes with it, and Claude carries on there, in your own E2B, Daytona or Boat account. It keeps working when your Mac sleeps. Open it in a tab, or in the browser from the dashboard. |
 | 🤖 | **Agents drive the editor** | Through the Studio MCP, Claude can open splits, start helper sessions, run commands in a terminal next to it, and rearrange your layout. |
 
 ### Workspace
@@ -86,35 +86,53 @@ Everything here is about one thing: spending your attention only where a session
 ### Built for agents, too
 - **Studio MCP:** every session Studio starts can drive the editor itself: open splits, start sessions, run commands in terminals, rearrange the layout, change themes. [See the tools ↓](#studio-mcp)
 
-## Sandboxes
+## Studio Cloud
 
-Studio gives every Claude session a remote machine of its own whenever the work calls for one.
+A session doesn't have to run on your Mac. Studio Cloud moves it to a **sandbox**: a cloud machine with Claude Code running in it, in your own provider account, that you attach to like any other session.
 
-### Why sandboxes
+### Why
 
-- **Agents can host themselves.** A session can start the app it's building in a sandbox, open it on an HTTPS URL (`sandbox_url`) and hand you a link to try it, without touching your laptop's ports or CPU.
-- **Agents can orchestrate.** One session can bring up several sandboxes: run the test suite on one, a migration dry run on another, a load test on a third. It keeps going while they work and collects the results.
-- **Parallel work doesn't collide.** Six agents on six machines means no fights over port 3000, no shared `node_modules`, and no branch checkouts clobbering each other.
-- **Risky work stays contained.** Installing unknown dependencies, running generated scripts and `rm -rf`-adjacent cleanups happen on a disposable VM instead of the machine holding your keys.
-- **Long jobs outlive your laptop.** Builds, indexing and soak tests keep running when your lid closes; the sandbox auto-stops (and snapshots) when idle, so it doesn't keep billing.
+- **Sessions outlive your laptop.** Close the lid and Claude keeps working. A sandbox stops by itself when it has been idle for a while (an hour unless you change it) and resumes where it was.
+- **It is still your session.** `/cloud` takes the repository as it is right now, uncommitted and untracked files included, and the conversation so far. Claude resumes mid-thought on the other side.
+- **Parallel work doesn't collide.** Each sandbox is its own machine: no fights over port 3000, no shared `node_modules`.
+- **Risky work stays contained.** Unknown dependencies and generated scripts run on a disposable machine, not on the one holding your keys.
+- **Your account, your bill.** Sandboxes are created with your own provider API key, in your own account.
 
 ### How it works
 
-- Every session Studio starts gets the `sandbox_*` MCP tools and a short `studio:sandbox` skill teaching when and how to use them.
-- `sandbox_create` brings up a machine and pushes your project into it, git-tracked files only. Claude then runs commands there with `sandbox_exec`, re-pushes after local edits, and can open a shell for you in a split (`sandbox_terminal`).
-- **Used when helpful, by default.** Claude brings up a sandbox on its own when it helps (builds, tests, servers, risky or long-running work) and stops it when done. Set **Settings → Sandboxes → Policy** to *Only when I ask* to make that your call. Deleting always needs you.
-- **You can always see them.** Every sandbox a session uses appears as a chip in its status bar (`⛵ name ●`, green when running). The chip's menu has Open Terminal, Open Desktop, Copy ID, Stop / Resume, and Delete.
-- **Defaults in Settings:** the default provider, machine size, auto-stop time and environment for new sandboxes, plus an off switch per provider. Claude can also pick one per sandbox (`sandbox_create` with `provider: "boat"` or `"aws"`).
+1. Sign in: **Settings → Account → Sign In…** (it opens your browser).
+2. In the dashboard, [app.getstudio.dev](https://app.getstudio.dev), connect a provider with its API key under **Settings → Providers**. Optionally set up a network (below) and link your Claude account, so sandboxes start with Claude signed in as you.
+3. In a session inside a git repository, type **`/cloud`**. Studio creates a sandbox (or reuses the one this repository went to last time), syncs the repository, moves the conversation and opens the sandbox's Claude in a terminal tab.
 
-### Supported providers
+The dashboard lists your sandboxes, running and past. Each one's page has start, stop and delete, a terminal in the browser, and the conversation, which is kept after the sandbox stops or is deleted. **Usage** shows sandbox-hours per day and provider.
 
-| Provider | | Status | What you need |
-|---|---|---|---|
-| <a href="https://boat.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/providers/boat-dark.svg"><img src="docs/providers/boat-light.svg" alt="Boat" height="28"></picture></a> | [boat.dev](https://boat.dev) | ✅ Supported | The `boat` CLI, signed in (`boat login`). Linux VMs from 2 to 16 vCPU, snapshots, fork and resume, HTTPS URLs, desktop. |
+`/cloud` runs `studio-cloud`, a small command-line client. It also works by itself:
 
-| <a href="https://docs.aws.amazon.com/lambda/latest/dg/microvms.html"><img src="docs/providers/aws-lambda.svg" alt="AWS Lambda" height="28"></a> | [AWS Lambda MicroVMs](https://docs.aws.amazon.com/lambda/latest/dg/microvms.html) | ✅ Supported | The AWS CLI with credentials, and a one-time **Settings → Sandboxes → AWS → Set Up**: it creates an S3 bucket, two IAM roles and a `studio-sandbox` image (Amazon Linux 2023 dev box + Studio's agent) in your account. Firecracker VMs up to 8 h, suspend/resume that keeps memory and processes, an interactive shell (`websocat`). Ports are reached through the MicroVM's endpoint with an auth header, so they open in `curl`, not a browser. |
+```bash
+studio-cloud login                 # sign in, in the browser
+studio-cloud claude-link           # once: sandboxes then start with Claude signed in as you
+studio-cloud handoff               # send the latest Claude session in this folder to a sandbox
+studio-cloud attach NAME           # this terminal, on the sandbox's Claude (Enter ~ . detaches)
+studio-cloud exec NAME -- CMD…     # run a command there
+studio-cloud ls | new | start | stop | rm
+```
 
-More are on the way. Providers plug in through the `SandboxProvider` protocol in [`Sources/Studio/Sandbox.swift`](Sources/Studio/Sandbox.swift) (Boat) and [`SandboxAWS.swift`](Sources/Studio/SandboxAWS.swift) (AWS, with its in-VM agent in [`Resources/MicroVMAgent`](Resources/MicroVMAgent)), so the MCP tools, skill, status bar and Settings work unchanged for any provider that can create a machine, run a command, copy files in and expose a port. PRs welcome.
+Studio Cloud is new. `studio-cloud` and the `/cloud` command are not bundled with the app yet: they are built from the server's repository for now.
+
+### Providers
+
+| Provider | Status | Notes |
+|---|---|---|
+| [E2B](https://e2b.dev) | ✅ Works | MicroVMs that start in about a second and pause when idle. |
+| [Daytona](https://daytona.io) | ⚠️ Needs open network access | Sandboxes have to reach Studio's server. Daytona's lower tiers only allow a list of well-known hosts, and Studio says so when that is why a sandbox can't start. |
+| <a href="https://boat.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/providers/boat-dark.svg"><img src="docs/providers/boat-light.svg" alt="Boat" height="20"></picture></a> | 🧪 Not yet tested end to end | Persistent Ubuntu VMs with root. |
+| [Modal](https://modal.com) | Planned | You can store a key; sandboxes can't start there yet. |
+
+### Network
+
+A network integration is applied to every sandbox you start, before Claude runs in it. If the network can't be joined, the sandbox doesn't start. The first is **Cloudflare Zero Trust**: the sandbox enrols in your organization as a device (the WARP client, with a service token), so it reaches your private apps and networks. It has not been run against a real organization yet.
+
+Sandboxes used to be a local feature (`sandbox_*` tools driving the `boat` and `aws` CLIs from the app). Those are gone: the cloud does it now.
 
 ## Secrets
 
@@ -216,7 +234,7 @@ open build/Studio.app --args --resume <session-id>        # resume a specific se
 | <kbd>⌘1</kbd>…<kbd>⌘9</kbd> | Jump to tab (picking a session anywhere puts the cursor in its input) |
 | <kbd>⌘W</kbd> | Close tab and end its session (resume it any time from <kbd>⌘P</kbd>); in an empty pane, close the pane |
 | <kbd>⇧⌘W</kbd> | Close window |
-| <kbd>⌘,</kbd> | Settings: appearance (themes, text size, sidebar), agents (default CLI; each one's version and login, with *Log In…*), sessions, worktrees, sandbox providers, secrets |
+| <kbd>⌘,</kbd> | Settings: appearance (themes, text size, sidebar), agents (default CLI; each one's version and login, with *Log In…*), sessions, worktrees, secrets, your account |
 | <kbd>⌘B</kbd> | Toggle the session sidebar |
 | <kbd>⌘+</kbd> / <kbd>⌘−</kbd> / <kbd>⌘0</kbd> | Text size |
 
@@ -233,13 +251,12 @@ watcher"*, or *"lay these out as a 2×2 grid"*.
 | Sessions, terminals & web | `new_session` (prompt, split, folder, agent: claude / codex / agy), `open_url`, `web_read` / `web_click` / `web_type` / `web_wait` / `web_nav` / `web_screenshot` / `web_eval` (drive a web panel), `fork_session`, `set_view` (native / terminal), `new_terminal` (command, split), `run_in_terminal`, `send_to_session`, `open_file` (show the user a file in the editor, optionally at a line) |
 | Tabs | `split_tab`, `move_tab`, `focus_tab`, `close_tab`, `reorder_tab` |
 | Layout | `set_layout` (single / columns / rows / grid), `resize_pane`, `set_split_sizes`, `equalize_layout`, `merge_pane`, `focus_pane`, `set_sidebar` |
-| Sandboxes | `sandbox_list`, `sandbox_create`, `sandbox_exec`, `sandbox_push`, `sandbox_url`, `sandbox_terminal`, `sandbox_attach` / `sandbox_detach`, `sandbox_stop` / `sandbox_resume` / `sandbox_delete` |
 | Secrets | `secret_list`, `secret_request` (name, reason, expires_in: the user types the value), `secret_run` (command, secrets: runs with them in the environment, output scrubbed), `secret_capture` (name, command: stores what a command prints) |
 | Appearance & navigation | `set_theme`, `set_font_size`, `open_palette`, `open_project` |
 
 **Always current:** sessions outlive Studio restarts, so when Studio is updated each session's `studio-mcp` swaps in the new build in place and tells Claude its tool list changed. New tools show up in sessions that are already running.
 
-**Skills:** every session Studio starts also loads Studio's own plugin (`--plugin-dir`), with three short skills: `studio:studio` (driving the editor), `studio:sandbox` (when and how to use sandboxes) and `studio:secrets` (credentials by name, never by value). They're in `Resources/StudioPlugin/`.
+**Skills:** every session Studio starts also loads Studio's own plugin (`--plugin-dir`), with three short skills: `studio:studio` (driving the editor), `studio:cloud` (cloud sandboxes: `/cloud` and `studio-cloud`) and `studio:secrets` (credentials by name, never by value). They're in `Resources/StudioPlugin/`.
 
 **Security:** the control server listens on `127.0.0.1` only and requires a random token stored in a `0600` file
 (`~/Library/Application Support/Studio/control-<bundle-id>.json`). `run_in_terminal` only works on plain terminal tabs.
@@ -292,6 +309,7 @@ Sources/Studio/          the app
   Workers.swift            paired workers: pairing, tokens, status polling, their API
   BackgroundTasks.swift    the shells and servers each agent has running (process table, listening ports) and their status-bar chips
   Secrets.swift            secrets: the store (keychain), scrubbing command output, the request panel, Settings → Secrets
+  Account.swift            the Studio account: browser sign-in (WorkOS, through studio-server), its tokens, Settings → Account (and the link to the Studio Cloud dashboard)
   UpdatesSettings.swift    Settings → Updates: releases and their notes, installing another version
   Telemetry.swift          anonymous usage events (opt out in Settings → Telemetry)
   Updater.swift            in-app updates (Sparkle): background check, the title bar nudge, Check for Updates…, the Settings → About switch

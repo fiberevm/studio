@@ -261,7 +261,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         // Every session gets the Studio MCP so its AI can drive the editor. --mcp-config is variadic,
         // so it goes last (after any prompt or --resume).
         var args = args
-        if let plugin = StudioControl.pluginDir { args += ["--plugin-dir", plugin] }   // Studio + Sandbox skills
+        if let plugin = StudioControl.pluginDir { args += ["--plugin-dir", plugin] }   // Studio's skills
         if let cfg = StudioControl.mcpConfigPath { args += ["--mcp-config", cfg] }
         launchCLI(["claude"] + args)
     }

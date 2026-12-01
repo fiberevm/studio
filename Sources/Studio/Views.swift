@@ -1066,7 +1066,7 @@ struct GroupPane: View {
     }
 }
 
-/// Bottom strip under a session: branch, model, tokens sent/received, sandboxes, and the shells and servers
+/// Bottom strip under a session: branch, model, tokens sent/received, and the shells and servers
 /// its agent has running. Icons only; hover for labels.
 struct SessionStatusBar: View {
     @ObservedObject var terminal: TerminalSession
@@ -1103,7 +1103,6 @@ struct SessionStatusBar: View {
                 stat("arrow.up", formatTokens(i), help: "Tokens sent: \(i.formatted()) (incl. cache)")
                 stat("arrow.down", formatTokens(o), help: "Tokens received: \(o.formatted())")
             }
-            if terminal.isAgent { SandboxChips(registry: model.store.sandboxes, terminal: terminal) }
             if let tasks = model.store.tasks[terminal.id] { BackgroundTaskChips(tasks: tasks, terminal: terminal) }
             Spacer()
         }
@@ -1137,86 +1136,6 @@ struct FileCaretStats: View {
             .help("Lines")
         }
         .font(.system(size: 11)).monospacedDigit().lineLimit(1).foregroundStyle(.secondary)
-    }
-}
-
-/// The sandboxes this session uses: sailboat + name, tinted by state. Click for actions.
-struct SandboxChips: View {
-    @ObservedObject var registry: SandboxRegistry
-    @ObservedObject var terminal: TerminalSession
-    @EnvironmentObject var model: ProjectModel
-    @State private var confirmDelete: String?
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(registry.ids(for: terminal), id: \.self) { id in chip(id) }
-        }
-        .alert("Delete sandbox \(confirmDelete ?? "")?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
-            Button("Delete", role: .destructive) {
-                if let id = confirmDelete { act { _ = try await registry.provider(for: id).delete(id); registry.forget(id) } }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Its disk and snapshots are permanently removed.") }
-    }
-
-    private func chip(_ id: String) -> some View {
-        let s = registry.info[id]
-        let state = s?.state ?? "…"
-        return Menu {
-            Text("\(s?.label ?? id) · \(state)\(s?.type.map { " · \($0)" } ?? "")")
-            Divider()
-            Button("Open Terminal") { openTerminal(id) }
-            Button("Open Desktop") {
-                act {
-                    let url = try await registry.provider(for: id).desktopURL(id)
-                    model.openWeb(url, beside: model.group(containing: terminal.id), zone: .right)
-                }
-            }
-            Button("Open Desktop in Browser") { act { _ = try await registry.provider(for: id).openDesktop(id) } }
-            Button("Copy ID") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(id, forType: .string) }
-            Divider()
-            if state == "stopped" {
-                Button("Resume") { act { _ = try await registry.provider(for: id).resume(id) } }
-            } else {
-                Button("Stop") { act { _ = try await registry.provider(for: id).stop(id) } }
-            }
-            Button("Remove from This Session") { registry.detach(id, from: terminal) }
-            Button("Delete…") { confirmDelete = id }
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "sailboat").font(.system(size: 10))
-                Text(s?.label ?? id).font(.system(size: 11)).lineLimit(1)
-                Circle().fill(color(state)).frame(width: 5, height: 5)
-            }
-            .foregroundStyle(.secondary)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Sandbox \(id) (\(state))")
-    }
-
-    private func color(_ state: String) -> SwiftUI.Color {
-        switch state {
-        case "running", "ready", "idle", "up": return .green
-        case "stopped": return .gray
-        case "error": return NeedsYouDot.red
-        default: return ClaudeSpinner.orange
-        }
-    }
-
-    private func openTerminal(_ id: String) {
-        let t = model.store.newShell(in: terminal.cwd)
-        model.place(t, beside: model.group(containing: terminal.id) ?? model.activeGroup, zone: .right)
-        let cmd = registry.provider(for: id).sshCommand(id)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { t.type(cmd + "\r") }
-    }
-
-    private func act(_ work: @escaping () async throws -> Void) {
-        Task {
-            do { try await work() } catch { model.showToast(error.localizedDescription) }
-            await registry.refresh()
-        }
     }
 }
 

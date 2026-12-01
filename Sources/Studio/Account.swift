@@ -74,11 +74,14 @@ final class Account: ObservableObject {
     @Published var error: String?
 
     /// studio-server. `defaults write dev.local.studio account.serverURL <url>` or STUDIO_SERVER_URL points
-    /// Studio at another one.
+    /// Studio at another one (http://localhost:8787 for one run from source).
     nonisolated static var serverURL: URL {
         let override = Pref.string("account.serverURL") ?? ProcessInfo.processInfo.environment["STUDIO_SERVER_URL"]
-        return override.flatMap { URL(string: $0) } ?? URL(string: "http://localhost:8787")!
+        return override.flatMap { URL(string: $0) } ?? URL(string: "https://api.getstudio.dev")!
     }
+
+    /// Where sandboxes, their providers and networks are managed (studio-server's web/).
+    static let dashboardURL = URL(string: "https://app.getstudio.dev")!
 
     private let backend: SecretBackend
     private static let item = "session"
@@ -405,6 +408,11 @@ struct AccountSettings: View {
             if let error = account.error {
                 Text(error).font(.system(size: 12)).foregroundStyle(TUIColor.error)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 10)
+            }
+            Group_(title: "Cloud")
+            Row(title: "Sandboxes",
+                detail: "Cloud machines with Claude Code running in them, in your own E2B, Daytona or Boat account. Providers, network and usage are set up in the dashboard. In a session, type /cloud to send it to one.") {
+                Button("Open Dashboard") { NSWorkspace.shared.open(Account.dashboardURL) }
             }
         }
         .task { await account.refreshProfile() }
