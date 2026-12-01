@@ -259,6 +259,7 @@ struct Group_: View {
 private struct AppearanceSettings: View {
     @EnvironmentObject var store: SessionStore
     @AppStorage("sidebarVisible.v2") private var sidebar = false
+    @AppStorage(MenuBarStatus.pref) private var menuBar = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -278,6 +279,9 @@ private struct AppearanceSettings: View {
             Group_(title: "Layout")
             ToggleRow(title: "Show session sidebar",
                 detail: "A list of the project's sessions on the left: who's waiting for you, and what's busy. Applies to every window; ⌘B toggles it in one window.", isOn: $sidebar)
+            Group_(title: "Menu bar")
+            ToggleRow(title: "Show sessions in the menu bar",
+                detail: "How many sessions are working and how many are waiting for you (a question, a permission, or finished work you haven't seen). Click it to open one.", isOn: $menuBar)
         }
     }
 }

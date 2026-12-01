@@ -79,6 +79,7 @@ final class SessionStore: ObservableObject {
     init() {
         Self.current = self
         StudioControl.shared.start(store: self)
+        MenuBarStatus.shared.start(store: self)
         // worker tabs' titles and status come from the worker registry
         WorkerRegistry.shared.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         refreshLive()

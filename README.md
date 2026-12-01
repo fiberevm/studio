@@ -63,6 +63,7 @@ Everything here is about one thing: spending your attention only where a session
 | 🍴 | **Fork** <kbd>⌘E</kbd> | Copy the current conversation into a new session in a split beside it, then take it a different direction. The original keeps going untouched. Also in the tab right-click menu (right or below). |
 | ✨ | **Start from a prompt** | <kbd>⌘↵</kbd> in <kbd>⇧⌘K</kbd> starts a new session with your message already sent. The top of the <kbd>⇧⌘K</kbd> list also has a row for everything a new tab can be: a session for each agent (your text becomes its first message), a terminal (your text is run as a command) and a web browser (your text is the address). |
 | 🔔 | **Notifications that matter** | Only while you're in another app, only when a session is blocked on you or finished 30+ seconds of work, never for the one you're watching. Each shows Claude's last words; clicking it opens the session. |
+| 🧮 | **Menu bar count** | The macOS menu bar shows how many sessions are working (sparkles) and how many are waiting for you (raised hand): blocked on a question or permission, or finished with work you haven't seen. Click it for the list and pick one to jump to it. Turn it off in **Settings → Appearance**. |
 | 🔍 | **Go to anything** <kbd>⌘P</kbd> | Fuzzy-search every running and past session in every project, plus all commands. Picking a session in another project opens that project's window. |
 | 🧷 | **Nothing is ever lost** | Closing a tab ends the session, but the conversation is one <kbd>⌘P</kbd> away and resumes where it left off. Right-click → *Close Tab, Keep Session Running* to leave it working in the background. Emptied panes stay put with a quiet *New Session* action. |
 | 💾 | **Restarts don't interrupt anything** | Each tab lives in a hidden tmux session, so quitting Studio leaves Claude, its commands and your dev servers running; relaunching reattaches every tab, with the same layout and the same processes. |
@@ -273,6 +274,7 @@ Sources/Studio/          the app
   ProjectModel.swift       per-window tabs, splits, focus, layout persistence
   SessionStore.swift       shared session state, live status, notifications, next up
   Views.swift              window, tab strip, panes, peek card, status bar
+  MenuBarStatus.swift      the menu bar item: sessions working and waiting for you, and its menu
   CommandPalette.swift     ⌘P / ⇧⌘P
   QuickPrompt.swift        ⇧⌘K: message a session, several at once, or start something new
   Onboarding.swift         the welcome window (first launch, Help → Welcome to Studio)
