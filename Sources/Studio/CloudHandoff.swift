@@ -42,6 +42,11 @@ final class CloudHandoff: ObservableObject {
     @Published var servers: [Server]?
     private var decision: CheckedContinuation<[String]?, Never>?
 
+    /// Something to settle before anything is sent: nobody is signed in (the browser is open for it), or the
+    /// account has no sandbox provider yet.
+    enum Blocker { case signingIn, noProvider }
+    @Published private(set) var blocker: Blocker?
+
     /// Why it stopped, when it did.
     @Published private(set) var error: String?
     /// The error is that nobody is signed in: the panel offers Settings → Account.
@@ -99,6 +104,32 @@ final class CloudHandoff: ObservableObject {
         return env
     }
 
+    /// Makes sure there is an account to send to and somewhere to run: signs in if nobody is (the browser
+    /// opens, and this waits for it), and stops with a pointer to the dashboard when no sandbox provider is
+    /// connected. False means the panel is showing what to do, or the user cancelled.
+    func ready() async -> Bool {
+        let account = Account.shared
+        if account.user == nil {
+            withAnimation(.easeOut(duration: 0.2)) { blocker = .signingIn }
+            account.signIn()
+            while account.user == nil && account.signingIn && !cancelled { try? await Task.sleep(for: .milliseconds(250)) }
+            if cancelled { account.cancelSignIn(); return false }
+            guard account.user != nil else {
+                withAnimation(.easeOut(duration: 0.2)) { blocker = nil }
+                needsSignIn = true
+                fail(account.error ?? "Sign-in didn't finish, so the session stayed here.")
+                return false
+            }
+        }
+        // an answer of "none" stops here; no answer (offline) goes on, and the handoff says what is wrong
+        if let providers = await account.connectedProviders(), providers.isEmpty {
+            withAnimation(.easeOut(duration: 0.2)) { blocker = .noProvider }
+            return false
+        }
+        withAnimation(.easeOut(duration: 0.2)) { blocker = nil }
+        return !cancelled
+    }
+
     /// Asks which MCP servers go along, when there are any to ask about. Returns the chosen names, an empty
     /// list for none, or nil when the user cancelled.
     func chooseServers(cwd: String) async -> [String]? {
@@ -135,11 +166,6 @@ final class CloudHandoff: ObservableObject {
     /// Runs the handoff for a session. Returns the sandbox's name once Claude is running there, or nil
     /// (and `error` says why, unless it was cancelled).
     func run(sessionId: String, cwd: String, mcp: [String]) async -> String? {
-        guard Account.shared.user != nil else {
-            needsSignIn = true
-            fail("Sign in to Studio first: sandboxes are part of your Studio account.")
-            return nil
-        }
         guard let exe = Self.executable else {
             fail("studio-cloud isn't installed. It comes with Studio's server for now: go install ./cmd/studio-cloud in studio-server.")
             return nil
@@ -218,7 +244,9 @@ struct CloudHandoffView: View {
             }
             .frame(height: 2)
 
-            if handoff.servers != nil {
+            if let blocker = handoff.blocker {
+                BlockerPanel(blocker: blocker, onCancel: { handoff.cancel(); onClose() })
+            } else if handoff.servers != nil {
                 ServerChoice(handoff: handoff, onClose: onClose)
             } else {
             VStack(alignment: .leading, spacing: 0) {
@@ -275,6 +303,49 @@ struct CloudHandoffView: View {
             }
         }
         .foregroundStyle(SwiftUI.Color(nsColor: Theme.foreground))
+    }
+}
+
+/// What stands between ⌘I and sending: signing in (in the browser, now open), or connecting a provider.
+private struct BlockerPanel: View {
+    let blocker: CloudHandoff.Blocker
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: blocker == .signingIn ? "person.crop.circle" : "shippingbox").font(.system(size: 15, weight: .medium))
+                Text(blocker == .signingIn ? "Sign in to Studio" : "Connect a sandbox provider").font(.system(size: 15, weight: .semibold))
+            }
+            Text(blocker == .signingIn
+                 ? "Sending a session to the cloud needs your Studio account. Your browser has opened: finish signing in there and this carries on by itself."
+                 : "A sandbox runs in your own provider account (E2B, Daytona or Boat), and none is connected yet. Add a provider's API key in the dashboard, then press ⌘I again.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            HStack(spacing: 8) {
+                if blocker == .signingIn {
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for your browser…").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open Page Again") { Account.shared.signIn() }
+                    Button("Cancel") { onCancel() }.keyboardShortcut(.cancelAction)
+                } else {
+                    Spacer()
+                    Button("Close") { onCancel() }.keyboardShortcut(.cancelAction)
+                    Button("Open Provider Settings") {
+                        NSWorkspace.shared.open(URL(string: Account.dashboardURL.absoluteString + "/#settings/providers")!)
+                        onCancel()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(.top, 16)
+        }
+        .padding(22)
+        .frame(width: 420, alignment: .leading)
+        .background(SwiftUI.Color(nsColor: Theme.chrome))
+        .overlay(Rectangle().stroke(SwiftUI.Color(nsColor: Theme.border)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -371,7 +442,12 @@ extension ProjectModel {
         let handoff = CloudHandoff()
         t.cloud = handoff
         Task { @MainActor in
-            // first the one question: which MCP servers go along (skipped when there are none to offer)
+            // signed in, and a provider to run on? (signs in here if not; a missing provider is explained and stays up)
+            guard await handoff.ready() else {
+                if handoff.blocker == nil && handoff.error == nil { t.cloud = nil }
+                return
+            }
+            // then the one question: which MCP servers go along (skipped when there are none to offer)
             guard let mcp = await handoff.chooseServers(cwd: t.cwd) else { t.cloud = nil; return }
             guard let sandbox = await handoff.run(sessionId: sessionId, cwd: t.cwd, mcp: mcp) else {
                 if handoff.error == nil { t.cloud = nil }   // cancelled: nothing to show

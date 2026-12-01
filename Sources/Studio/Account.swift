@@ -212,6 +212,17 @@ final class Account: ObservableObject {
         store(s)
     }
 
+    /// The sandbox providers the account has connected and can start sandboxes on, by name. Nil when the
+    /// server can't be asked right now.
+    func connectedProviders() async -> [String]? {
+        struct Overview: Decodable {
+            struct Provider: Decodable { let name: String; let connected: Bool; let runs: Bool }
+            let providers: [Provider]
+        }
+        guard let token = try? await accessToken(), let o: Overview = try? await Self.get("v1/sandboxes", bearer: token) else { return nil }
+        return o.providers.filter { $0.connected && $0.runs }.map(\.name)
+    }
+
     private func store(_ s: AccountSession) {
         session = s
         if let data = try? JSONEncoder().encode(s), let raw = String(data: data, encoding: .utf8) {
