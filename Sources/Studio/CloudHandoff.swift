@@ -27,6 +27,21 @@ final class CloudHandoff: ObservableObject {
         Step(id: "conversation", title: "Move the conversation"),
         Step(id: "connect", title: "Connect"),
     ]
+    /// An MCP server that could go along: one from this Mac that works from a sandbox, or one in the account.
+    struct Server: Identifiable {
+        let name: String
+        let kind: String      // http, sse, stdio
+        let summary: String   // the host, or the command line
+        let onMac: Bool       // it is (also) on this Mac, and is uploaded when chosen
+        let pushable: Bool
+        let reason: String    // why it can't go, when it can't
+        var chosen: Bool
+        var id: String { name }
+    }
+    /// Set while the panel asks which MCP servers to take along; nil once the sending has begun.
+    @Published var servers: [Server]?
+    private var decision: CheckedContinuation<[String]?, Never>?
+
     /// Why it stopped, when it did.
     @Published private(set) var error: String?
     /// The error is that nobody is signed in: the panel offers Settings → Account.
@@ -69,11 +84,57 @@ final class CloudHandoff: ObservableObject {
     func cancel() {
         cancelled = true
         process?.terminate()
+        decide(nil)
+    }
+
+    /// The user's answer to the MCP question: the names to take, or nil to call the whole thing off.
+    func decide(_ names: [String]?) {
+        decision?.resume(returning: names)
+        decision = nil
+    }
+
+    private static func environment() -> [String: String] {
+        var env = LaunchEnv.environment(tab: nil) ?? ProcessInfo.processInfo.environment
+        env["STUDIO_CONTROL_FILE"] = StudioControl.controlFilePath   // sign in as this app
+        return env
+    }
+
+    /// Asks which MCP servers go along, when there are any to ask about. Returns the chosen names, an empty
+    /// list for none, or nil when the user cancelled.
+    func chooseServers(cwd: String) async -> [String]? {
+        guard Account.shared.user != nil, let exe = Self.executable else { return [] }   // run() explains these
+        let found: [Server] = await Task.detached {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: exe)
+            p.arguments = ["mcp", "--json"]
+            p.currentDirectoryURL = URL(fileURLWithPath: cwd)
+            p.environment = await Self.environment()
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = Pipe()
+            guard (try? p.run()) != nil else { return [] }
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            let list = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["servers"] as? [[String: Any]] ?? []
+            return list.compactMap { s in
+                guard let name = s["name"] as? String else { return nil }
+                let pushable = s["pushable"] as? Bool ?? false
+                return Server(name: name, kind: s["transport"] as? String ?? "", summary: s["summary"] as? String ?? "",
+                              onMac: (s["where"] as? String ?? "") != "cloud", pushable: pushable, reason: s["reason"] as? String ?? "",
+                              chosen: pushable && (s["default"] as? Bool ?? false))
+            }
+        }.value
+        guard !cancelled else { return nil }
+        guard !found.isEmpty else { return [] }
+        withAnimation(.easeOut(duration: 0.2)) { servers = found }
+        let names = await withCheckedContinuation { decision = $0 }
+        withAnimation(.easeOut(duration: 0.2)) { servers = nil }
+        return names
     }
 
     /// Runs the handoff for a session. Returns the sandbox's name once Claude is running there, or nil
     /// (and `error` says why, unless it was cancelled).
-    func run(sessionId: String, cwd: String) async -> String? {
+    func run(sessionId: String, cwd: String, mcp: [String]) async -> String? {
         guard Account.shared.user != nil else {
             needsSignIn = true
             fail("Sign in to Studio first: sandboxes are part of your Studio account.")
@@ -86,11 +147,9 @@ final class CloudHandoff: ObservableObject {
         begin("sandbox", detail: "")
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
-        p.arguments = ["handoff", "--session", sessionId, "--progress", "json"]
+        p.arguments = ["handoff", "--session", sessionId, "--progress", "json", "--mcp", mcp.joined(separator: ",")]
         p.currentDirectoryURL = URL(fileURLWithPath: cwd)
-        var env = LaunchEnv.environment(tab: nil) ?? ProcessInfo.processInfo.environment
-        env["STUDIO_CONTROL_FILE"] = StudioControl.controlFilePath   // sign in as this app
-        p.environment = env
+        p.environment = Self.environment()
         let out = Pipe()
         p.standardOutput = out
         p.standardError = Pipe()
@@ -159,6 +218,9 @@ struct CloudHandoffView: View {
             }
             .frame(height: 2)
 
+            if handoff.servers != nil {
+                ServerChoice(handoff: handoff, onClose: onClose)
+            } else {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     Image(systemName: "cloud").font(.system(size: 15, weight: .medium))
@@ -210,8 +272,66 @@ struct CloudHandoffView: View {
             .background(SwiftUI.Color(nsColor: Theme.chrome))
             .overlay(Rectangle().stroke(SwiftUI.Color(nsColor: Theme.border)))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .foregroundStyle(SwiftUI.Color(nsColor: Theme.foreground))
+    }
+}
+
+/// Before the session goes: which MCP servers Claude should have in the sandbox. The ones that can go are
+/// ticked; the ones that are programs on this Mac are listed, greyed, with why they stay.
+private struct ServerChoice: View {
+    @ObservedObject var handoff: CloudHandoff
+    let onClose: () -> Void
+
+    var body: some View {
+        let servers = handoff.servers ?? []
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "cloud").font(.system(size: 15, weight: .medium))
+                Text("Send this session to the cloud").font(.system(size: 15, weight: .semibold))
+            }
+            Text("MCP servers to give Claude in the sandbox. The ones from this Mac are added to your Studio account.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6).padding(.bottom, 10)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(servers) { server in
+                        Toggle(isOn: Binding(
+                            get: { handoff.servers?.first { $0.id == server.id }?.chosen ?? false },
+                            set: { on in if let i = handoff.servers?.firstIndex(where: { $0.id == server.id }) { handoff.servers?[i].chosen = on } })) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 6) {
+                                    Text(server.name).font(.system(size: 13, design: .monospaced))
+                                    Text(server.onMac ? "this Mac" : "account").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                                }
+                                Text(server.pushable ? server.summary : "Stays here: \(server.reason)")
+                                    .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
+                        }
+                        .toggleStyle(.checkbox)
+                        .disabled(!server.pushable)
+                        .padding(.vertical, 4)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 260)
+
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel") { handoff.cancel(); onClose() }.keyboardShortcut(.cancelAction)
+                Button("Send to Cloud") { handoff.decide(servers.filter { $0.chosen && $0.pushable }.map(\.name)) }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 14)
+        }
+        .padding(22)
+        .frame(width: 420, alignment: .leading)
+        .background(SwiftUI.Color(nsColor: Theme.chrome))
+        .overlay(Rectangle().stroke(SwiftUI.Color(nsColor: Theme.border)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -251,7 +371,9 @@ extension ProjectModel {
         let handoff = CloudHandoff()
         t.cloud = handoff
         Task { @MainActor in
-            guard let sandbox = await handoff.run(sessionId: sessionId, cwd: t.cwd) else {
+            // first the one question: which MCP servers go along (skipped when there are none to offer)
+            guard let mcp = await handoff.chooseServers(cwd: t.cwd) else { t.cloud = nil; return }
+            guard let sandbox = await handoff.run(sessionId: sessionId, cwd: t.cwd, mcp: mcp) else {
                 if handoff.error == nil { t.cloud = nil }   // cancelled: nothing to show
                 return
             }
