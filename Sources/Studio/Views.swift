@@ -1258,6 +1258,13 @@ struct TerminalPane: View {
             Hairline()
             SessionStatusBar(terminal: terminal)
         }
+        .overlay {
+            // ⌘I: the session is moving to the cloud, and says how far along it is
+            if let cloud = terminal.cloud {
+                CloudHandoffView(handoff: cloud) { [weak terminal] in terminal?.cloud = nil }
+                    .transition(.opacity)
+            }
+        }
         .overlay(alignment: .top) {
             // a secret this session asked for: the panel shows over its own tab
             if let ask = model.secretAsks.first(where: { $0.tab == terminal.id }) {

@@ -183,6 +183,10 @@ final class StudioControl {
         let params = req["params"] as? [String: Any] ?? [:]
         let tab = (req["tab"] as? String).flatMap(UUID.init(uuidString:))
         do {
+            if method == "cloud_token" {
+                // studio-cloud signs in as this app: one sign-in (Settings → Account), refreshed in one place
+                return ["ok": true, "result": ["token": try await Account.shared.accessToken(), "server": Account.serverURL.absoluteString]]
+            }
             if method.hasPrefix("secret_") {
                 return ["ok": true, "result": try await secret(method, params, callerTab: tab)]
             }

@@ -16,6 +16,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     private(set) var cwd: String
     /// Set while the tab waits for its worktree (the worktree's name); the process starts once it's ready.
     @Published private(set) var preparing: String?
+    /// The session is being sent to the cloud (⌘I): its pane shows the steps.
+    @Published var cloud: CloudHandoff?
     let createdAt = Date()
     @Published var sessionId: String?
     @Published private(set) var running = false

@@ -121,6 +121,9 @@ struct AppCommands: Commands {
             Button("Toggle Native View") { project?.toggleNative() }
                 .keyboardShortcut("/")
                 .disabled(project == nil)
+            Button("Send Session to the Cloud") { project?.sendToCloud() }
+                .keyboardShortcut("i")
+                .disabled(project == nil)
             Menu("New") {
                 ForEach(Agent.allCases) { a in
                     Button("\(a.name) Session") { project?.newTab(a) }
