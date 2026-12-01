@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { _ = Updater.shared }   // starts the background update check (release builds)
         Telemetry.capture("app_opened")
         MainActor.assumeIsolated { TokenMeter.shared.start() }
+        MainActor.assumeIsolated { SelectionComments.shared.start() }   // Comment… on selected text in the native view
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -124,6 +125,11 @@ struct AppCommands: Commands {
             Button("Send Session to the Cloud") { project?.sendToCloud() }
                 .keyboardShortcut("i")
                 .disabled(project == nil)
+            Button("Comment on Selection") {
+                if !SelectionComments.shared.commentOnSelection() { project?.showToast("Select part of a reply in the native view first") }
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .disabled(project == nil)
             Menu("New") {
                 ForEach(Agent.allCases) { a in
                     Button("\(a.name) Session") { project?.newTab(a) }

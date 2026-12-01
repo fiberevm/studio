@@ -55,6 +55,8 @@ struct ChatItem: Identifiable, Equatable {
 final class NativeChat: ObservableObject {
     @Published private(set) var items: [ChatItem] = []
     @Published private(set) var busy = false
+    /// Comments on parts of the replies, waiting to go out with the next message (SelectionComments).
+    @Published var comments: [ChatComment] = []
     @Published private(set) var exited = false
     @Published var sessionId: String?
     /// Text streaming in for the current assistant block.

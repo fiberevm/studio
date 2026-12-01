@@ -54,18 +54,34 @@ struct NativeChatView: View {
                     .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .background(ChatAnchor(chat: chat))   // so a selection in here is known to be this conversation's
                 .onChange(of: chat.items.count) { _, _ in withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo("bottom", anchor: .bottom) } }
                 .onChange(of: chat.streaming) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
                 .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
             }
             Hairline()
+            if !chat.comments.isEmpty { PendingComments(chat: chat, size: size) }
             composer
         }
         .font(mono)
         .foregroundStyle(TUIColor.fg)
         .background(SwiftUI.Color(nsColor: Theme.background))
         .environment(\.zoomImage) { zoomed = $0 }
-        .sheet(item: $zoomed) { ImageModal(image: $0) }
+        .overlay {
+            // An image at full size, over the conversation: a click anywhere outside it (or esc) puts it away.
+            if let image = zoomed {
+                ZStack {
+                    SwiftUI.Color.black.opacity(0.6)
+                        .contentShape(Rectangle())
+                        .onTapGesture { zoomed = nil }
+                    ImageModal(image: image) { zoomed = nil }
+                        .shadow(color: .black.opacity(0.4), radius: 24, y: 8)
+                        .padding(24)
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: zoomed?.id)
     }
 
     // MARK: Turns
@@ -138,15 +154,15 @@ struct NativeChatView: View {
                 .menuStyle(.borderlessButton).fixedSize()
                 .foregroundStyle(TUIColor.dim)
                 .help("Permission mode")
-                Button(action: { chat.busy && draft.isEmpty ? chat.interrupt() : send() }) {
-                    Image(systemName: chat.busy && draft.isEmpty ? "stop.fill" : "arrow.up")
+                Button(action: { chat.busy && !canSend ? chat.interrupt() : send() }) {
+                    Image(systemName: chat.busy && !canSend ? "stop.fill" : "arrow.up")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(SwiftUI.Color(nsColor: Theme.background))
                         .frame(width: 20, height: 20)
-                        .background(Circle().fill(TUIColor.fg.opacity(draft.isEmpty && !chat.busy ? 0.25 : 0.9)))
+                        .background(Circle().fill(TUIColor.fg.opacity(!canSend && !chat.busy ? 0.25 : 0.9)))
                 }
                 .buttonStyle(.plain)
-                .help(chat.busy && draft.isEmpty ? "Stop (esc)" : "Send (↵)")
+                .help(chat.busy && !canSend ? "Stop (esc)" : "Send (↵)")
             }
             .font(.system(size: size - 1, design: .monospaced))
             .frame(height: line)
@@ -156,9 +172,18 @@ struct NativeChatView: View {
         .background(SwiftUI.Color(nsColor: Theme.background))
     }
 
+    /// There is something to send: text, or comments on a reply.
+    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.comments.isEmpty }
+
     private func send() {
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        chat.send(draft)
+        guard canSend else { return }
+        // comments go under the message, each with the text it is about
+        var text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !chat.comments.isEmpty {
+            text += (text.isEmpty ? "" : "\n\n") + "My comments on what you wrote:\n\n" + chat.comments.asPrompt
+            chat.comments = []
+        }
+        chat.send(text)
         draft = ""
     }
 
@@ -358,10 +383,11 @@ private struct ImageStrip: View {
 /// An image full size, as large as the screen allows; esc, click or Close dismisses it.
 private struct ImageModal: View {
     let image: ChatImage
-    @Environment(\.dismiss) private var dismiss
+    let dismiss: () -> Void
     var body: some View {
         let ns = image.image
-        let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1400, height: 900)
+        // it sits over the conversation now, so it is sized to the window it is in
+        let screen = NSApp.keyWindow?.contentLayoutRect.size ?? NSScreen.main?.visibleFrame.size ?? CGSize(width: 1400, height: 900)
         let natural = ns?.size ?? .zero
         let scale = min(1, (screen.width * 0.85) / max(natural.width, 1), (screen.height * 0.8) / max(natural.height, 1))
         VStack(spacing: 0) {
@@ -382,6 +408,7 @@ private struct ImageModal: View {
             .padding(10)
         }
         .background(SwiftUI.Color(nsColor: Theme.background))
+        .overlay(Rectangle().stroke(SwiftUI.Color(nsColor: Theme.border)))
     }
 }
 
