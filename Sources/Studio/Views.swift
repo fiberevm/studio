@@ -85,9 +85,6 @@ extension Notification.Name { static let studioLaunchNewSession = Notification.N
 
 struct ProjectView: View {
     @StateObject private var model: ProjectModel
-    /// The global chat on the right (⌥⌘C). On until closed, so Studio first opens with it.
-    @AppStorage(GlobalChat.visibleKey) private var chatVisible = true
-    @AppStorage(GlobalChat.widthKey) private var chatWidth: Double = 300
     @Environment(\.openSettings) private var openSettings
 
     init(folder: String, store: SessionStore) {
@@ -107,10 +104,6 @@ struct ProjectView: View {
                     SidebarEdge()
                 }
                 LayoutView(node: model.root)
-                if chatVisible {
-                    ChatEdge()
-                    ChatPanel().frame(width: chatWidth)
-                }
             }
         }
         .overlay(alignment: .top) {
@@ -157,6 +150,8 @@ struct ProjectView: View {
         .focusedSceneObject(model)
         .onAppear {
             model.consumeLaunchNewSession()
+            // once the window's own tabs are in place
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { model.introduceChat() }
             if let sid = LaunchArgs.pendingResume { LaunchArgs.pendingResume = nil; model.resume(sid) }
             if CommandLine.arguments.contains("--new-terminal") { model.newShellTab() }
             // debug: split like a user would, a few seconds after launch
@@ -910,7 +905,7 @@ struct TabButton: View {
     private var tabStatus: SessionStatus { item?.status ?? (terminal.running ? .starting : .exited) }
 
     private var tabTitle: String {
-        let t = terminal.isFile ? ((terminal.filePath ?? "Files") as NSString).lastPathComponent
+        let t = terminal.isChat ? "Global Chat" : terminal.isFile ? ((terminal.filePath ?? "Files") as NSString).lastPathComponent
             : terminal.isWeb ? (terminal.webTitle.isEmpty ? (terminal.url?.host ?? "New tab") : terminal.webTitle)
             : terminal.isShell ? shellTitle : (terminal.isAgent && !terminal.isClaude) ? agentTitle : (item?.title ?? "New session")
         return t.count > 28 ? String(t.prefix(27)) + "…" : t
@@ -931,6 +926,8 @@ struct TabButton: View {
         HStack(spacing: 8) {
             if terminal.isFile {
                 FileTabIcon(terminal: terminal)
+            } else if terminal.isChat {
+                Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 10)).foregroundStyle(.secondary).frame(width: 12)
             } else if terminal.isWeb {
                 Image(systemName: "globe").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 12)
             } else if terminal.isCodex || terminal.isAgy {
@@ -1107,6 +1104,7 @@ struct SessionStatusBar: View {
                 }
             }
             else if terminal.isFile { stat("folder", abbreviatePath(model.folder), help: "Files in this project") }
+            else if terminal.isChat { ChatStatus() }
             else if terminal.isWeb { stat("globe", terminal.url?.host ?? "", help: terminal.url?.absoluteString ?? "") }
             else if terminal.isShell { stat("folder", abbreviatePath(terminal.cwd), help: "Started in") }
             if let b = st?.gitBranch { stat("arrow.triangle.branch", b, help: "Git branch") }
@@ -1244,6 +1242,8 @@ struct TerminalPane: View {
                         .background(SwiftUI.Color(nsColor: Theme.background))
                 }
             }
+        } else if terminal.isChat {
+            ChatPane(tab: terminal)
         } else if terminal.isWeb {
             WebPane(tab: terminal)
         } else if let chat = terminal.native {

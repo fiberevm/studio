@@ -4,7 +4,7 @@ import SwiftUI
 /// What + can open, with its shortcut. The same list backs the + dropdowns and the File menu,
 /// so the shortcuts shown in the dropdown are the ones that work everywhere.
 enum NewTabKind: Hashable {
-    case agent(Agent), terminal, browser, files
+    case agent(Agent), terminal, browser, files, chat
 
     var title: String {
         switch self {
@@ -12,6 +12,7 @@ enum NewTabKind: Hashable {
         case .terminal: return "Terminal"
         case .browser: return "Web Browser"
         case .files: return "Files"
+        case .chat: return "Global Chat"
         }
     }
     var icon: String {
@@ -22,6 +23,7 @@ enum NewTabKind: Hashable {
         case .terminal: return "terminal"
         case .browser: return "globe"
         case .files: return "folder"
+        case .chat: return "bubble.left.and.bubble.right"
         }
     }
     /// ⌘N opens the default agent; each agent also has ⌃⌘1/2/3.
@@ -31,6 +33,7 @@ enum NewTabKind: Hashable {
         case .terminal: return ("`", [.control])
         case .browser: return ("b", [.command, .shift])
         case .files: return ("e", [.command, .shift])    // VS Code's Explorer shortcut
+        case .chat: return ("g", [.control, .command])
         }
     }
     /// "⌃⌘1", "⌃`", "⇧⌘B"
@@ -49,11 +52,11 @@ enum NewTabKind: Hashable {
         return KeyboardShortcut(KeyEquivalent(Character(k)), modifiers: mods)
     }
 
-    /// Installed agents (default first), then Terminal, Web Browser and Files.
+    /// Installed agents (default first), then Terminal, Web Browser, Files and Global Chat.
     @MainActor static var available: [NewTabKind] {
         let check = AgentChecker.shared
         let agents = [Agent.preferred] + Agent.allCases.filter { $0 != Agent.preferred }
-        return agents.filter(check.isInstalled).map(NewTabKind.agent) + [.terminal, .browser, .files]
+        return agents.filter(check.isInstalled).map(NewTabKind.agent) + [.terminal, .browser, .files, .chat]
     }
 
     @MainActor func open(in model: ProjectModel) {
@@ -62,6 +65,7 @@ enum NewTabKind: Hashable {
         case .terminal: model.newShellTab()
         case .browser: model.openWeb(nil, zone: .center)
         case .files: model.openFiles()
+        case .chat: model.openChat()
         }
     }
 }

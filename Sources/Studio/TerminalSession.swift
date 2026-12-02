@@ -29,7 +29,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     private let claudeArgs: [String]
     /// .claude runs a Claude Code session; .codex runs OpenAI's Codex CLI; .shell is a plain terminal (⌃`),
     /// like VS Code's integrated terminal.
-    enum Kind { case claude, codex, agy, worker, cloud, shell, web, file }
+    enum Kind { case claude, codex, agy, worker, cloud, shell, web, file, chat }
     let kind: Kind
     var isShell: Bool { kind == .shell }
     var isClaude: Bool { kind == .claude }
@@ -53,6 +53,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     }
 
     var isWeb: Bool { kind == .web }
+    /// The global chat (GlobalChat.swift): the room everyone using Studio is in. No process.
+    var isChat: Bool { kind == .chat }
     /// A file open in the editor (from ⌘K); no process.
     var isFile: Bool { kind == .file }
     var filePath: String?
@@ -194,7 +196,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         case .agy: launchCLI(["agy"] + claudeArgs)
         case .worker: launchWorker()
         case .cloud: launchCloud()
-        case .web, .file: running = true    // no process; the page lives in webView, the file in fileDoc
+        case .web, .file, .chat: running = true    // no process; the page lives in webView, the file in fileDoc
         }
     }
 
@@ -351,6 +353,12 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     func terminate() {
         if isWeb { webView.stopLoading(); running = false; return }
         if isFile { running = false; return }
+        if isChat {
+            // the last chat tab to go disconnects Studio from the room
+            if running { MainActor.assumeIsolated { GlobalChat.shared.tabClosed() } }
+            running = false
+            return
+        }
         native?.stop()
         if let h = hostName { SessionHost.kill(h) }
         else if running, pid > 0 { kill(pid, SIGHUP) }

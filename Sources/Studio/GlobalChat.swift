@@ -2,24 +2,20 @@ import AppKit
 import Combine
 import SwiftUI
 
-// The global chat: one room that everyone using Studio is in, shown as a panel on the right of the window
-// (⌥⌘C). Anyone can read it; saying something needs a Studio account. A message is one line of plain text:
+// The global chat: one room that everyone using Studio is in. It is a kind of tab (+ → Global Chat, ⌃⌘G),
+// and any number can be open. Anyone can read it; saying something needs a Studio account. A message is one line of plain text:
 // *bold* and _underline_ are drawn, nothing else is (no links, no images). studio-server's internal/chat is
 // the other end, and has every line read by a moderator before the room sees it.
 //
-// Studio is connected to the room only while the panel is showing in some window.
+// Studio is connected to the room only while a chat tab is open in some window.
 
 @MainActor
 final class GlobalChat: ObservableObject {
     static let shared = GlobalChat()
 
-    /// Whether the panel shows (every window). On until the user closes it, so a new install opens with it.
-    static let visibleKey = "chat.visible"
-    static let widthKey = "chat.width"
+    /// Set once Studio has opened a chat tab by itself, the first time it ran with the chat in it.
+    static let introducedKey = "chat.introduced"
     static let maxLength = 280
-    static func toggle() {
-        UserDefaults.standard.set(!Pref.bool(visibleKey, default: true), forKey: visibleKey)
-    }
 
     struct Line: Identifiable, Equatable {
         let id: Int64
@@ -56,16 +52,16 @@ final class GlobalChat: ObservableObject {
             }
     }
 
-    // MARK: Panels
+    // MARK: Tabs
 
-    /// A panel appeared: the first one connects.
-    func panelOpened() {
+    /// A chat tab opened: the first one connects.
+    func tabOpened() {
         viewers += 1
         if viewers == 1 { start() }
     }
 
-    /// A panel went away: the last one disconnects.
-    func panelClosed() {
+    /// A chat tab closed: the last one disconnects.
+    func tabClosed() {
         viewers = max(viewers - 1, 0)
         if viewers == 0 { stop() }
     }
@@ -265,38 +261,36 @@ enum ChatMarkup {
     }
 }
 
-// MARK: - The panel
+// MARK: - The tab
 
-/// The right-hand panel. Drawn like a terminal: the theme's background, monospaced, one line per message.
-struct ChatPanel: View {
+/// A chat tab's pane. Drawn like a terminal: the theme's background, monospaced, one line per message.
+struct ChatPane: View {
+    let tab: TerminalSession
     @ObservedObject private var chat = GlobalChat.shared
     @ObservedObject private var account = Account.shared
     @ObservedObject private var theme = ThemeChanges.shared
-    @EnvironmentObject var store: SessionStore
-    @AppStorage(GlobalChat.visibleKey) private var visible = true
+    @EnvironmentObject var model: ProjectModel
     @State private var draft = ""
     @State private var notice: String?
     @State private var sending = false
     @FocusState private var typing: Bool
 
-    private var size: CGFloat { max(store.fontSize - 1, 10) }
+    private var size: CGFloat { model.store.fontSize }
     private var mono: Font { .system(size: size, design: .monospaced) }
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Hairline()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
-                        system("this is #global: everyone using Studio is in this room")
+                        system("this is the global chat: everyone using Studio is in this room")
                         system("one line per message. *bold* and _underline_ work; links don't")
                         ForEach(chat.lines) { line in
                             row(line).id(line.id)
                         }
                         SwiftUI.Color.clear.frame(height: 1).id("end")
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
                 }
@@ -307,46 +301,20 @@ struct ChatPanel: View {
                 Text(verbatim: "! " + notice).font(mono).foregroundStyle(TUIColor.error)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10).padding(.bottom, 6)
+                    .padding(.horizontal, 12).padding(.bottom, 6)
             }
             Hairline()
             if account.user == nil { guest } else { prompt }
         }
         .background(SwiftUI.Color(nsColor: Theme.background))
-        .onAppear { chat.panelOpened() }
-        .onDisappear { chat.panelClosed() }
+        .onAppear { focus() }
+        .onChange(of: model.selectedTerminal?.id) { focus() }
     }
 
-    // "# global   ● 12 online            ×"
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text("#global").font(.system(size: 12, weight: .semibold, design: .monospaced))
-            HStack(spacing: 5) {
-                Circle().fill(chat.status == .connected ? TUIColor.success : TUIColor.dim).frame(width: 6, height: 6)
-                Text(statusText).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .help(chat.status == .connected
-                  ? "\(chat.online) with the chat open: \(chat.members) signed in, \(chat.online - chat.members) not"
-                  : "The global chat of everyone using Studio")
-            Spacer(minLength: 0)
-            Button { visible = false } label: {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Hide the chat (⌥⌘C brings it back)")
-        }
-        .padding(.leading, 10).padding(.trailing, 6)
-        .frame(height: 35)
-        .background(SwiftUI.Color(nsColor: Theme.chrome))
-    }
-
-    private var statusText: String {
-        switch chat.status {
-        case .connected: return "\(chat.online) online"
-        case .connecting: return "connecting…"
-        case .offline: return "offline, retrying…"
-        }
+    /// The cursor goes to the input when this tab is the one in front.
+    private func focus() {
+        guard model.selectedTerminal === tab, account.user != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { typing = true }
     }
 
     private func system(_ text: String) -> some View {
@@ -398,7 +366,7 @@ struct ChatPanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(12)
         .background(SwiftUI.Color(nsColor: Theme.chrome))
     }
 
@@ -422,9 +390,8 @@ struct ChatPanel: View {
                 Text("\(GlobalChat.maxLength - draft.count)").font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 30)
-        .background(SwiftUI.Color(nsColor: Theme.chrome))
+        .padding(.horizontal, 12)
+        .frame(height: 32)
         .contentShape(Rectangle())
         .onTapGesture { typing = true }
     }
@@ -443,24 +410,26 @@ struct ChatPanel: View {
     }
 }
 
-/// The chat panel's left edge, draggable to resize it.
-struct ChatEdge: View {
-    @AppStorage(GlobalChat.widthKey) private var width: Double = 300
-    @State private var start: Double?
+/// A chat tab's part of the status bar: whether Studio is in the room, and how many people are.
+struct ChatStatus: View {
+    @ObservedObject private var chat = GlobalChat.shared
 
     var body: some View {
-        PaneDivider(vertical: true)
-            .overlay(
-                SwiftUI.Color.clear.frame(width: 7).contentShape(Rectangle())
-                    .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                        .onChanged { v in
-                            let s0 = start ?? width
-                            if start == nil { start = s0 }
-                            width = min(max(s0 - v.translation.width, 220), 560)
-                        }
-                        .onEnded { _ in start = nil })
-            )
-            .zIndex(1)
+        HStack(spacing: 5) {
+            Circle().fill(chat.status == .connected ? TUIColor.success : TUIColor.dim).frame(width: 6, height: 6)
+            Text(text).font(.system(size: 11)).monospacedDigit().lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
+        .help(chat.status == .connected
+              ? "\(chat.online) with the chat open: \(chat.members) signed in, \(chat.online - chat.members) not"
+              : "The global chat of everyone using Studio")
+    }
+
+    private var text: String {
+        switch chat.status {
+        case .connected: return "\(chat.online) online"
+        case .connecting: return "connecting…"
+        case .offline: return "offline, retrying…"
+        }
     }
 }

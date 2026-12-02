@@ -95,6 +95,7 @@ struct QuickPrompt: View {
             case .terminal: return "Command to run in a new terminal (optional)…"
             case .browser: return "Address for a new web browser tab (optional)…"
             case .files: return "Open the project's file tree in a new tab…"
+            case .chat: return "Open the global chat in a new tab…"
             }
         }
         guard let t = targets[safe: index - kinds.count] else { return "Message…" }
@@ -154,6 +155,8 @@ struct QuickPrompt: View {
             model.openWeb(address, zone: .center)
         case .files:
             model.openFiles()
+        case .chat:
+            model.openChat()
         }
     }
 

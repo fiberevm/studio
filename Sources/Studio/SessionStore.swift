@@ -670,6 +670,14 @@ final class SessionStore: ObservableObject {
         return t
     }
 
+    /// A global chat tab (+ → Global Chat). Any number can be open; Studio is in the room while one is.
+    func newChat(cwd: String) -> TerminalSession {
+        let t = TerminalSession(cwd: cwd, claudeArgs: [], sessionId: nil, fontSize: fontSize, kind: .chat)
+        GlobalChat.shared.tabOpened()
+        add(t)
+        return t
+    }
+
     /// A Files tab: the project's file tree with no file picked yet. Picking one turns it into that file's tab.
     func newFiles(cwd: String) -> TerminalSession {
         let t = TerminalSession(cwd: cwd, claudeArgs: [], sessionId: nil, fontSize: fontSize, kind: .file)

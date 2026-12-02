@@ -164,7 +164,7 @@ final class ProjectModel: ObservableObject {
     /// Put keyboard focus in the selected tab: its terminal, its page for a web panel, or the input of the
     /// native view. A tab that was just selected may not be in the window yet, so keep trying for a moment.
     func focusTerminal() {
-        guard let t = selectedTerminal else { return }
+        guard let t = selectedTerminal, !t.isChat else { return }   // a chat tab focuses its own input
         func attempt(_ left: Int) {
             guard selectedTerminal === t else { return }   // the selection moved on
             let v: NSView? = t.isNative ? t.native?.inputView : t.isWeb ? t.webView : t.isFile ? t.fileTextView : t.view
@@ -250,6 +250,19 @@ final class ProjectModel: ObservableObject {
             return
         }
         select(store.newFiles(cwd: folder))
+    }
+
+    /// A new global chat tab (+ → Global Chat, ⌃⌘G).
+    func openChat() { select(store.newChat(cwd: folder)) }
+
+    /// The first time Studio runs with the chat in it, a chat tab opens on the right of what is there.
+    func introduceChat() {
+        guard !UserDefaults.standard.bool(forKey: GlobalChat.introducedKey) else { return }
+        UserDefaults.standard.set(true, forKey: GlobalChat.introducedKey)
+        let before = activeGroup
+        let t = store.newChat(cwd: folder)
+        select(t)
+        if tabs(in: before).count > 1 { move(t.id, to: before, zone: .right) }
     }
 
     /// A file picked in `tab`'s tree. An empty Files tab becomes that file's tab; otherwise it opens like ⌘K
@@ -660,6 +673,7 @@ final class ProjectModel: ObservableObject {
                 func token(_ t: TerminalSession?) -> String? {
                     guard let t else { return nil }
                     if t.isWeb { return "web:" + (t.url?.absoluteString ?? "about:blank") }
+                    if t.isChat { return "chat:" }
                     if t.isFile { return t.filePath.map { "file:" + $0 } ?? "files:" + (t.explorerRoot ?? "") }
                     if t.isWorker, let r = t.remote { return "worker:\(r.worker)|\(r.session)|\(t.cwd)" }
                     if t.isCloud, let s = t.sandbox { return "cloud:\(s.id)|\(s.name)|\(t.cwd)" }
@@ -713,6 +727,8 @@ final class ProjectModel: ObservableObject {
                     let t: TerminalSession?
                     if sid.hasPrefix("web:") {
                         t = store.newWeb(URL(string: String(sid.dropFirst(4))), cwd: folder)
+                    } else if sid.hasPrefix("chat:") {
+                        t = store.newChat(cwd: folder)
                     } else if sid.hasPrefix("files:") {
                         t = store.newFiles(cwd: folder)
                         let root = String(sid.dropFirst(6))

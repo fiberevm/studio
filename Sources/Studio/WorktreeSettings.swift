@@ -135,7 +135,7 @@ struct WorktreeSettings: View {
     private func users(of w: Worktrees.Info) -> [String] {
         func inside(_ cwd: String) -> Bool { cwd == w.path || cwd.hasPrefix(w.path + "/") }
         var names: [String] = [], seen: Set<String> = []
-        for t in store.terminals where t.running && !t.isFile && !t.isWeb && inside(t.cwd) {
+        for t in store.terminals where t.running && !t.isFile && !t.isWeb && !t.isChat && inside(t.cwd) {
             let title = t.sessionId.flatMap { store.records[$0]?.title } ?? (t.isShell ? "a terminal" : "a session")
             if let sid = t.sessionId { seen.insert(sid) }
             names.append(title)

@@ -147,6 +147,9 @@ struct AppCommands: Commands {
                 Button("Files") { project?.openFiles() }
                     .keyboardShortcut(NewTabKind.files.shortcut)
                     .disabled(project == nil)
+                Button("Global Chat") { project?.openChat() }
+                    .keyboardShortcut(NewTabKind.chat.shortcut)
+                    .disabled(project == nil)
             }
             Button("Open Project…") {
                 if let f = pickFolder(prompt: "Open", startingAt: project.map { ($0.folder as NSString).deletingLastPathComponent }) {
@@ -181,8 +184,6 @@ struct AppCommands: Commands {
             Button("Toggle Sidebar") { project?.sidebarVisible.toggle() }
                 .keyboardShortcut("b")
                 .disabled(project == nil)
-            Button("Toggle Global Chat") { GlobalChat.toggle() }
-                .keyboardShortcut("c", modifiers: [.command, .option])
             Button("Equalize Pane Sizes") { project?.equalize() }
                 .disabled(project == nil)
             Button("Single Pane") { project?.applyPreset(.single) }
