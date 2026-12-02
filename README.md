@@ -106,16 +106,7 @@ A session doesn't have to run on your Mac. Studio Cloud moves it to a **sandbox*
 
 The dashboard lists your sandboxes, running and past. Each one's page has start, stop and delete, a terminal in the browser, and the conversation, which is kept after the sandbox stops or is deleted. **Usage** shows sandbox-hours per day and provider.
 
-The work is done by `studio-cloud`, a small client inside the app (`cloud/`, Go), which every tab in Studio has on its `PATH`. It also works by itself:
-
-```bash
-studio-cloud login                 # sign in, in the browser
-studio-cloud claude-link           # once: sandboxes then start with Claude signed in as you
-studio-cloud handoff               # send the latest Claude session in this folder to a sandbox
-studio-cloud attach NAME           # this terminal, on the sandbox's Claude (Enter ~ . detaches)
-studio-cloud exec NAME -- CMD…     # run a command there
-studio-cloud ls | new | start | stop | rm
-```
+Studio does this itself, talking to Studio's server as your account. Sandboxes are listed, opened, stopped and deleted in the [dashboard](https://app.getstudio.dev).
 
 ### Providers
 
@@ -254,7 +245,7 @@ watcher"*, or *"lay these out as a 2×2 grid"*.
 
 **Always current:** sessions outlive Studio restarts, so when Studio is updated each session's `studio-mcp` swaps in the new build in place and tells Claude its tool list changed. New tools show up in sessions that are already running.
 
-**Skills:** every session Studio starts also loads Studio's own plugin (`--plugin-dir`), with three short skills: `studio:studio` (driving the editor), `studio:cloud` (cloud sandboxes: ⌘I and `studio-cloud`) and `studio:secrets` (credentials by name, never by value). They're in `Resources/StudioPlugin/`.
+**Skills:** every session Studio starts also loads Studio's own plugin (`--plugin-dir`), with three short skills: `studio:studio` (driving the editor), `studio:cloud` (cloud sandboxes and ⌘I) and `studio:secrets` (credentials by name, never by value). They're in `Resources/StudioPlugin/`.
 
 **Security:** the control server listens on `127.0.0.1` only and requires a random token stored in a `0600` file
 (`~/Library/Application Support/Studio/control-<bundle-id>.json`). `run_in_terminal` only works on plain terminal tabs.
@@ -313,7 +304,6 @@ Sources/Studio/          the app
   Updater.swift            in-app updates (Sparkle): background check, the title bar nudge, Check for Updates…, the Settings → About switch
 Sources/StudioMCP/       the stdio MCP server bundled next to the app
 Sources/StudioAttach/    studio-attach: a worker tab's terminal (WebSocket ⇄ pty, reconnects on its own)
-cloud/                   studio-cloud (Go): the working half of Studio Cloud (sign-in, repository sync, session handoff, attach), bundled in the app
 worker/                  studio-worker (Go): the CLI that makes a machine a worker (tmux sessions + HTTP/WebSocket API)
 install-worker.sh        installs studio-worker from the latest release
 Resources/               app icon (SVG source + generated .icns), the Markdown preview's renderer (Preview/marked.min.js, MIT)

@@ -82,13 +82,6 @@ jobs:
           [ -n "$ID" ] || { echo "No Developer ID Application identity in the .p12"; exit 1; }
           echo "identity=$ID" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: worker/go.mod
-          cache-dependency-path: |
-            worker/go.sum
-            cloud/go.sum
-
       - name: Build
         env:
           SIGN_IDENTITY: ${{ steps.cert.outputs.identity }}
@@ -99,6 +92,11 @@ jobs:
             ARCH=$a VERSION="${TAG#v}" BUILD_NUMBER=$n APP=build/release/$a/Studio.app ./build-app.sh
           done
           du -sh build/release/*/Studio.app
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: worker/go.mod
+          cache-dependency-path: worker/go.sum
 
       - name: Build studio-worker
         run: |

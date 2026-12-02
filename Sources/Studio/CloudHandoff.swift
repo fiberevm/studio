@@ -7,8 +7,8 @@ import SwiftUI
 // own provider account, Claude resumes there, and the tab becomes a terminal on it. While that happens the
 // session's pane shows the steps, one after another.
 //
-// The work is done by `studio-cloud handoff` (studio-server's command-line client), which signs in through
-// this app (StudioControl's cloud_token) and reports each step as a line of JSON.
+// The app does this itself, against Studio's server (CloudClient.swift has the calls and the sync). The
+// terminal that ends up in the tab is studio-attach --cloud, the same helper worker tabs use.
 
 @MainActor
 final class CloudHandoff: ObservableObject {
@@ -27,17 +27,7 @@ final class CloudHandoff: ObservableObject {
         Step(id: "conversation", title: "Move the conversation"),
         Step(id: "connect", title: "Connect"),
     ]
-    /// An MCP server that could go along: one from this Mac that works from a sandbox, or one in the account.
-    struct Server: Identifiable {
-        let name: String
-        let kind: String      // http, sse, stdio
-        let summary: String   // the host, or the command line
-        let onMac: Bool       // it is (also) on this Mac, and is uploaded when chosen
-        let pushable: Bool
-        let reason: String    // why it can't go, when it can't
-        var chosen: Bool
-        var id: String { name }
-    }
+    typealias Server = CloudMCPServer
     /// Set while the panel asks which MCP servers to take along; nil once the sending has begun.
     @Published var servers: [Server]?
     private var decision: CheckedContinuation<[String]?, Never>?
@@ -51,19 +41,8 @@ final class CloudHandoff: ObservableObject {
     @Published private(set) var error: String?
     /// The error is that nobody is signed in: the panel offers Settings → Account.
     @Published private(set) var needsSignIn = false
-    private var process: Process?
+    private var work: Task<CloudAPI.Sandbox, Error>?
     private var cancelled = false
-
-    /// Where `studio-cloud` is: next to the app's own binaries (build-app.sh puts it there). A run straight
-    /// from SwiftPM has no bundle, so one on the PATH's usual places will do.
-    static var executable: String? {
-        let home = NSHomeDirectory()
-        let candidates: [String?] = [
-            Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("studio-cloud").path,
-            home + "/.local/bin/studio-cloud", home + "/go/bin/studio-cloud", "/usr/local/bin/studio-cloud", "/opt/homebrew/bin/studio-cloud",
-        ]
-        return candidates.compactMap { $0 }.first { FileManager.default.isExecutableFile(atPath: $0) }
-    }
 
     private func set(_ id: String, _ state: StepState, detail: String? = nil) {
         guard let i = steps.firstIndex(where: { $0.id == id }) else { return }
@@ -88,7 +67,7 @@ final class CloudHandoff: ObservableObject {
 
     func cancel() {
         cancelled = true
-        process?.terminate()
+        work?.cancel()
         decide(nil)
     }
 
@@ -96,12 +75,6 @@ final class CloudHandoff: ObservableObject {
     func decide(_ names: [String]?) {
         decision?.resume(returning: names)
         decision = nil
-    }
-
-    private static func environment() -> [String: String] {
-        var env = LaunchEnv.environment(tab: nil) ?? ProcessInfo.processInfo.environment
-        env["STUDIO_CONTROL_FILE"] = StudioControl.controlFilePath   // sign in as this app
-        return env
     }
 
     /// Makes sure there is an account to send to and somewhere to run: signs in if nobody is (the browser
@@ -130,94 +103,90 @@ final class CloudHandoff: ObservableObject {
         return !cancelled
     }
 
-    /// Asks which MCP servers go along, when there are any to ask about. Returns the chosen names, an empty
+    /// Asks which MCP servers go along, when there are any to ask about. Returns the chosen ones, an empty
     /// list for none, or nil when the user cancelled.
-    func chooseServers(cwd: String) async -> [String]? {
-        guard Account.shared.user != nil, let exe = Self.executable else { return [] }   // run() explains these
-        let found: [Server] = await Task.detached {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: exe)
-            p.arguments = ["mcp", "--json"]
-            p.currentDirectoryURL = URL(fileURLWithPath: cwd)
-            p.environment = await Self.environment()
-            let out = Pipe()
-            p.standardOutput = out
-            p.standardError = Pipe()
-            guard (try? p.run()) != nil else { return [] }
-            let data = out.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
-            let list = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["servers"] as? [[String: Any]] ?? []
-            return list.compactMap { s in
-                guard let name = s["name"] as? String else { return nil }
-                let pushable = s["pushable"] as? Bool ?? false
-                return Server(name: name, kind: s["transport"] as? String ?? "", summary: s["summary"] as? String ?? "",
-                              onMac: (s["where"] as? String ?? "") != "cloud", pushable: pushable, reason: s["reason"] as? String ?? "",
-                              chosen: pushable && (s["default"] as? Bool ?? false))
-            }
-        }.value
+    func chooseServers(cwd: String) async -> [Server]? {
+        // no list (offline, say) is no question: sending goes on and says what is wrong
+        let found = (try? await CloudMCP.choices(cwd: cwd)) ?? []
         guard !cancelled else { return nil }
         guard !found.isEmpty else { return [] }
         withAnimation(.easeOut(duration: 0.2)) { servers = found }
         let names = await withCheckedContinuation { decision = $0 }
         withAnimation(.easeOut(duration: 0.2)) { servers = nil }
-        return names
+        guard let names else { return nil }
+        return (servers ?? found).filter { names.contains($0.name) }
     }
 
-    /// Runs the handoff for a session. Returns the sandbox's name once Claude is running there, or nil
-    /// (and `error` says why, unless it was cancelled).
-    func run(sessionId: String, cwd: String, mcp: [String]) async -> String? {
-        guard let exe = Self.executable else {
-            fail("This build of Studio has no studio-cloud in it (it was built without Go). Install Go and build again, or use a release.")
-            return nil
-        }
+    /// Sends a session: a sandbox (the one this repository went to last time, or a new one), the repository,
+    /// then the conversation, which Claude resumes there. Returns the sandbox once Claude is running in it,
+    /// or nil (and `error` says why, unless it was cancelled).
+    func run(sessionId: String, cwd: String, mcp: [Server]) async -> CloudAPI.Sandbox? {
         begin("sandbox", detail: "")
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: exe)
-        p.arguments = ["handoff", "--session", sessionId, "--progress", "json", "--mcp", mcp.joined(separator: ",")]
-        p.currentDirectoryURL = URL(fileURLWithPath: cwd)
-        p.environment = Self.environment()
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = Pipe()
-        process = p
-
-        var sandbox: String?
-        var failure: String?
-        do {
-            try p.run()
-            // one JSON object per line: {"step","text"} as it goes, then {"done", "sandbox"|"error"}
-            for try await line in out.fileHandleForReading.bytes.lines {
-                guard let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
-                if let step = obj["step"] as? String {
-                    begin(step, detail: Self.tidy(obj["text"] as? String ?? ""))
-                } else if obj["done"] as? Bool == true {
-                    sandbox = (obj["sandbox"] as? [String: Any])?["name"] as? String
-                } else if let e = obj["error"] as? String {
-                    failure = e
-                }
+        let step: @Sendable (String, String) -> Void = { id, text in Task { @MainActor [weak self] in self?.begin(id, detail: text) } }
+        let detail: @Sendable (String) -> Void = { text in
+            Task { @MainActor [weak self] in
+                guard let self, let running = self.steps.first(where: { $0.state == .running }) else { return }
+                self.set(running.id, .running, detail: text)
             }
-            p.waitUntilExit()
-        } catch {
-            failure = error.localizedDescription
         }
-        process = nil
+        let task = Task.detached { () throws -> CloudAPI.Sandbox in
+            let repo = try CloudRepo.at(cwd)
+            let transcript = try await CloudConversation.transcript(of: sessionId)
+
+            // this Mac's chosen servers join the account, so the sandbox can be given them by name
+            try await CloudMCP.upload(mcp)
+            let names = mcp.map(\.name)
+            var sandbox: CloudAPI.Sandbox?
+            if let linked = repo.linkedSandbox { sandbox = try await CloudAPI.sandbox(linked) }   // nil when deleted since
+            if let existing = sandbox {
+                // an existing sandbox takes them the next time it starts
+                _ = try? await CloudAPI.call("PUT", "v1/boxes/\(existing.id)/mcp", ["mcp": names])
+            } else {
+                detail("Creating a sandbox…")
+                let suffix = String(UUID().uuidString.prefix(6)).lowercased()
+                let name = String("\(repo.name)-\(suffix)".lowercased().replacingOccurrences(of: "[^a-z0-9-]", with: "-", options: .regularExpression).prefix(60))
+                sandbox = CloudAPI.Sandbox(try await CloudAPI.call("POST", "v1/boxes", ["name": name, "mcp": names]))
+            }
+            guard var s = sandbox else { throw CloudError("The server didn't return the new sandbox.") }
+            s = try await CloudAPI.waitRunning(s, say: detail)
+            try Task.checkCancellation()
+
+            let conn = try await CloudConn(sandbox: s.id)
+            do {
+                try await conn.waitAgent()
+                step("sync", "")
+                let sent = try await CloudSync.push(repo, over: conn, say: detail)
+                repo.link(to: s.id)
+                try Task.checkCancellation()
+
+                step("conversation", "")
+                // the session's folder, as it is called in the sandbox
+                let inside = cwd.hasPrefix(repo.root + "/") ? String(cwd.dropFirst(repo.root.count)) : ""
+                let tar = try CloudConversation.tar(session: sessionId, transcript: transcript, localRoot: repo.root, sandboxRoot: sent.dest)
+                let received = try await conn.exec(["sandboxd", "handoff-receive", "--session", sessionId, "--cwd", sent.dest + inside], data: tar)
+                guard received.code == 0 else { throw CloudError("The handoff failed: \(received.text)") }
+            } catch {
+                await conn.close()
+                throw error
+            }
+            await conn.close()
+            return s
+        }
+        work = task
+        let result = await task.result
+        work = nil
         if cancelled { return nil }
-        guard let sandbox, failure == nil else {
-            fail(failure ?? "The handoff stopped without saying why.")
+        switch result {
+        case .success(let sandbox):
+            begin("connect", detail: sandbox.name)
+            return sandbox
+        case .failure(let e):
+            fail(e.localizedDescription)
             return nil
         }
-        begin("connect", detail: sandbox)
-        return sandbox
     }
 
     func connected() { set("connect", .done, detail: "") }
-
-    /// The client's progress lines start with the sandbox's name or a verb; as a step's detail the shorter the better.
-    private static func tidy(_ text: String) -> String {
-        var t = text
-        for prefix in ["Sending session ", "Syncing the repository…", "Uploading the conversation…"] where t.hasPrefix(prefix) { t = "" }
-        return t
-    }
 }
 
 /// The panel over a session while it moves to the cloud: a bar that fills, and the steps ticking off.
@@ -456,9 +425,10 @@ extension ProjectModel {
             // The conversation lives in the sandbox now. A terminal on it takes this tab's place.
             let cloud = store.newShell(in: t.cwd)
             place(cloud, beside: group(containing: t.id) ?? activeGroup, zone: .center)
-            let exe = CloudHandoff.executable ?? "studio-cloud"
+            // studio-attach is the tab's terminal on the sandbox (it gets its token from this app, and reconnects)
+            let exe = ((Bundle.main.executablePath ?? "") as NSString).deletingLastPathComponent + "/studio-attach"
             try? await Task.sleep(for: .milliseconds(600))   // the shell needs a moment before it reads input
-            cloud.type("clear; exec '\(exe)' attach \(sandbox)\r")
+            cloud.type("clear; exec '\(exe)' --cloud '\(Account.serverURL.absoluteString)' \(sandbox.id)\r")
             handoff.connected()
             try? await Task.sleep(for: .milliseconds(700))   // let the last tick be seen
             t.cloud = nil

@@ -43,10 +43,6 @@ enum LaunchEnv {
         lock.lock(); guard var e = env else { lock.unlock(); return nil }; lock.unlock()
         if let tab { e["STUDIO_TAB"] = tab.uuidString }
         e["STUDIO_CONTROL_FILE"] = StudioControl.controlFilePath
-        // studio-cloud (and Studio's other helpers) by name in every tab: the skill's commands, a person's own
-        if let bin = Bundle.main.executableURL?.deletingLastPathComponent().path, !(e["PATH"] ?? "").contains(bin) {
-            e["PATH"] = bin + ":" + (e["PATH"] ?? "/usr/bin:/bin")
-        }
         e["TERM"] = "xterm-256color"
         e["COLORTERM"] = "truecolor"
         e["TERM_PROGRAM"] = "Studio"

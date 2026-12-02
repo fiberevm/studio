@@ -2,12 +2,17 @@
 // passes the terminal through, raw: keys up, screen down, size changes as they happen. Reconnects on its own
 // when the network drops (sleep, VPN), and stops when the session is gone.
 // Usage: STUDIO_WORKER_TOKEN=… studio-attach <worker url> <session id>
+// With --cloud it is the terminal on a cloud sandbox instead (Cloud.swift).
 import Foundation
 import Darwin
 
 let args = CommandLine.arguments
+// a cloud sandbox instead of a worker: Cloud.swift
+if args.count == 4, args[1] == "--cloud", let server = URL(string: args[2]) {
+    runCloud(server: server, sandbox: args[3])
+}
 guard args.count == 3, let base = URL(string: args[1]) else {
-    FileHandle.standardError.write("usage: STUDIO_WORKER_TOKEN=… studio-attach <worker url> <session id>\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: STUDIO_WORKER_TOKEN=… studio-attach <worker url> <session id>\n       studio-attach --cloud <server url> <sandbox id>\n".data(using: .utf8)!)
     exit(2)
 }
 let session = args[2]
