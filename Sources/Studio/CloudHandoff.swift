@@ -54,8 +54,8 @@ final class CloudHandoff: ObservableObject {
     private var process: Process?
     private var cancelled = false
 
-    /// Where `studio-cloud` is: next to the app's own binaries once it is bundled, else where `go install`
-    /// and the install script put it.
+    /// Where `studio-cloud` is: next to the app's own binaries (build-app.sh puts it there). A run straight
+    /// from SwiftPM has no bundle, so one on the PATH's usual places will do.
     static var executable: String? {
         let home = NSHomeDirectory()
         let candidates: [String?] = [
@@ -167,7 +167,7 @@ final class CloudHandoff: ObservableObject {
     /// (and `error` says why, unless it was cancelled).
     func run(sessionId: String, cwd: String, mcp: [String]) async -> String? {
         guard let exe = Self.executable else {
-            fail("studio-cloud isn't installed. It comes with Studio's server for now: go install ./cmd/studio-cloud in studio-server.")
+            fail("This build of Studio has no studio-cloud in it (it was built without Go). Install Go and build again, or use a release.")
             return nil
         }
         begin("sandbox", detail: "")

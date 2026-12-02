@@ -73,7 +73,7 @@ Everything here is about one thing: spending your attention only where a session
 | 🔑 | **Secrets** ([more ↓](#secrets)) | Agents use API keys, tokens and passwords without ever seeing them. A session asks for one by name and you type it into a Studio panel; commands get it as an environment variable and Studio scrubs it from their output, so it never lands in a conversation or transcript. Each secret can expire. |
 | 🌐 | **Web panels** | Open a page in a tab or split, right next to your sessions: a dev server, a PR, docs. Back, forward, reload, an editable address bar, and Open in browser; web tabs come back after a restart. Agents open them with `open_url` and drive them like a person: read the page and its numbered elements, click, type and submit, wait, go back, screenshot, or run JavaScript (`web_*` tools). From ⌘P → *Web: Open URL…*. |
 | 🖼 | **Drop to paste** | Drag files or screenshots onto a session to paste their paths into the prompt. |
-| ☁️ | **Studio Cloud** ([more ↓](#studio-cloud)) | Type `/cloud` in a session and it moves to a cloud sandbox: the repository is synced (uncommitted and untracked files included), the conversation goes with it, and Claude carries on there, in your own E2B, Daytona or Boat account. It keeps working when your Mac sleeps. Open it in a tab, or in the browser from the dashboard. |
+| ☁️ | **Studio Cloud** ([more ↓](#studio-cloud)) | Press <kbd>⌘I</kbd> in a session and it moves to a cloud sandbox: the repository is synced (uncommitted and untracked files included), the conversation goes with it, and Claude carries on there, in your own E2B, Daytona or Boat account. It keeps working when your Mac sleeps. Open it in a tab, or in the browser from the dashboard. |
 | 🤖 | **Agents drive the editor** | Through the Studio MCP, Claude can open splits, start helper sessions, run commands in a terminal next to it, and rearrange your layout. |
 
 ### Workspace
@@ -93,7 +93,7 @@ A session doesn't have to run on your Mac. Studio Cloud moves it to a **sandbox*
 ### Why
 
 - **Sessions outlive your laptop.** Close the lid and Claude keeps working. A sandbox stops by itself when it has been idle for a while (an hour unless you change it) and resumes where it was.
-- **It is still your session.** `/cloud` takes the repository as it is right now, uncommitted and untracked files included, and the conversation so far. Claude resumes mid-thought on the other side.
+- **It is still your session.** ⌘I takes the repository as it is right now, uncommitted and untracked files included, and the conversation so far. Claude resumes mid-thought on the other side.
 - **Parallel work doesn't collide.** Each sandbox is its own machine: no fights over port 3000, no shared `node_modules`.
 - **Risky work stays contained.** Unknown dependencies and generated scripts run on a disposable machine, not on the one holding your keys.
 - **Your account, your bill.** Sandboxes are created with your own provider API key, in your own account.
@@ -102,11 +102,11 @@ A session doesn't have to run on your Mac. Studio Cloud moves it to a **sandbox*
 
 1. Sign in: **Settings → Account → Sign In…** (it opens your browser).
 2. In the dashboard, [app.getstudio.dev](https://app.getstudio.dev), connect a provider with its API key under **Settings → Providers**. Optionally set up a network (below) and link your Claude account, so sandboxes start with Claude signed in as you.
-3. In a session inside a git repository, type **`/cloud`**. Studio creates a sandbox (or reuses the one this repository went to last time), syncs the repository, moves the conversation and opens the sandbox's Claude in a terminal tab.
+3. In a Claude session inside a git repository, press **<kbd>⌘I</kbd>** (Session → Send Session to the Cloud). Studio asks which MCP servers to take along, creates a sandbox (or reuses the one this repository went to last time), syncs the repository, moves the conversation, and the tab becomes a terminal on the sandbox's Claude. The pane shows each step as it happens.
 
 The dashboard lists your sandboxes, running and past. Each one's page has start, stop and delete, a terminal in the browser, and the conversation, which is kept after the sandbox stops or is deleted. **Usage** shows sandbox-hours per day and provider.
 
-`/cloud` runs `studio-cloud`, a small command-line client. It also works by itself:
+The work is done by `studio-cloud`, a small client inside the app (`cloud/`, Go), which every tab in Studio has on its `PATH`. It also works by itself:
 
 ```bash
 studio-cloud login                 # sign in, in the browser
@@ -116,8 +116,6 @@ studio-cloud attach NAME           # this terminal, on the sandbox's Claude (Ent
 studio-cloud exec NAME -- CMD…     # run a command there
 studio-cloud ls | new | start | stop | rm
 ```
-
-Studio Cloud is new. `studio-cloud` and the `/cloud` command are not bundled with the app yet: they are built from the server's repository for now.
 
 ### Providers
 
@@ -256,7 +254,7 @@ watcher"*, or *"lay these out as a 2×2 grid"*.
 
 **Always current:** sessions outlive Studio restarts, so when Studio is updated each session's `studio-mcp` swaps in the new build in place and tells Claude its tool list changed. New tools show up in sessions that are already running.
 
-**Skills:** every session Studio starts also loads Studio's own plugin (`--plugin-dir`), with three short skills: `studio:studio` (driving the editor), `studio:cloud` (cloud sandboxes: `/cloud` and `studio-cloud`) and `studio:secrets` (credentials by name, never by value). They're in `Resources/StudioPlugin/`.
+**Skills:** every session Studio starts also loads Studio's own plugin (`--plugin-dir`), with three short skills: `studio:studio` (driving the editor), `studio:cloud` (cloud sandboxes: ⌘I and `studio-cloud`) and `studio:secrets` (credentials by name, never by value). They're in `Resources/StudioPlugin/`.
 
 **Security:** the control server listens on `127.0.0.1` only and requires a random token stored in a `0600` file
 (`~/Library/Application Support/Studio/control-<bundle-id>.json`). `run_in_terminal` only works on plain terminal tabs.
@@ -315,6 +313,7 @@ Sources/Studio/          the app
   Updater.swift            in-app updates (Sparkle): background check, the title bar nudge, Check for Updates…, the Settings → About switch
 Sources/StudioMCP/       the stdio MCP server bundled next to the app
 Sources/StudioAttach/    studio-attach: a worker tab's terminal (WebSocket ⇄ pty, reconnects on its own)
+cloud/                   studio-cloud (Go): the working half of Studio Cloud (sign-in, repository sync, session handoff, attach), bundled in the app
 worker/                  studio-worker (Go): the CLI that makes a machine a worker (tmux sessions + HTTP/WebSocket API)
 install-worker.sh        installs studio-worker from the latest release
 Resources/               app icon (SVG source + generated .icns), the Markdown preview's renderer (Preview/marked.min.js, MIT)

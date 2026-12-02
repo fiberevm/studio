@@ -26,6 +26,22 @@ else
   swift build -c release
   BIN=.build/release
 fi
+# studio-cloud (cloud/, Go): the working half of Studio Cloud (⌘I), bundled next to Studio's own binaries.
+# Without Go the app still builds; ⌘I then says the client is missing.
+if command -v go >/dev/null 2>&1; then
+  cloud() { (cd cloud && CGO_ENABLED=0 GOOS=darwin GOARCH="$1" go build -trimpath -ldflags "-s -w" -o "../$2" .); }
+  if [[ -n "${ARCH:-}" ]]; then
+    cloud "$([[ "$ARCH" == x86_64 ]] && echo amd64 || echo arm64)" "$BIN/studio-cloud"
+  elif [[ -n "${UNIVERSAL:-}" ]]; then
+    cloud arm64 "$BIN/studio-cloud-arm64" && cloud amd64 "$BIN/studio-cloud-amd64"
+    lipo -create "$BIN/studio-cloud-arm64" "$BIN/studio-cloud-amd64" -output "$BIN/studio-cloud"
+  else
+    cloud "$([[ "$(uname -m)" == x86_64 ]] && echo amd64 || echo arm64)" "$BIN/studio-cloud"
+  fi
+else
+  echo "build-app.sh: go not found, building without studio-cloud (Studio Cloud's ⌘I won't work in this build)" >&2
+  rm -f "$BIN/studio-cloud"
+fi
 APP="${APP:-build/Studio.app}"
 VERSION="${VERSION:-0.1}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
@@ -35,6 +51,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Studio" "$APP/Contents/MacOS/.Studio.new" && mv -f "$APP/Contents/MacOS/.Studio.new" "$APP/Contents/MacOS/Studio"
 cp "$BIN/studio-mcp" "$APP/Contents/MacOS/.studio-mcp.new" && mv -f "$APP/Contents/MacOS/.studio-mcp.new" "$APP/Contents/MacOS/studio-mcp"
 cp "$BIN/studio-attach" "$APP/Contents/MacOS/.studio-attach.new" && mv -f "$APP/Contents/MacOS/.studio-attach.new" "$APP/Contents/MacOS/studio-attach"
+if [[ -f "$BIN/studio-cloud" ]]; then
+  cp "$BIN/studio-cloud" "$APP/Contents/MacOS/.studio-cloud.new" && mv -f "$APP/Contents/MacOS/.studio-cloud.new" "$APP/Contents/MacOS/studio-cloud"
+else
+  rm -f "$APP/Contents/MacOS/studio-cloud"
+fi
 # Strip the symbol tables (half of Studio's binary). The debug info goes to Studio.dSYM next to the app first,
 # so crash reports can still be symbolicated (atos -o Studio.dSYM/Contents/Resources/DWARF/Studio …).
 DSYM="${APP%.app}.dSYM"
@@ -89,7 +110,8 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$SP/Versions/B/XPCServices/Installer.xpc"
   codesign --force --options runtime --timestamp --preserve-metadata=entitlements --sign "$SIGN_IDENTITY" "$SP/Versions/B/XPCServices/Downloader.xpc"
   for bin in "$SP/Versions/B/Autoupdate" "$SP/Versions/B/Updater.app" "$SP" \
-             "$APP/Contents/MacOS/studio-mcp" "$APP/Contents/MacOS/studio-attach" "$APP"; do
+             "$APP/Contents/MacOS/studio-mcp" "$APP/Contents/MacOS/studio-attach" "$APP/Contents/MacOS/studio-cloud" "$APP"; do
+    [[ -e "$bin" ]] || continue   # studio-cloud is absent from a build made without Go
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$bin"
   done
   codesign --verify --strict --deep "$APP"

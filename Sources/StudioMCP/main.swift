@@ -287,7 +287,7 @@ while let line = readLine(strippingNewline: true) {
             "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
             "capabilities": ["tools": ["listChanged": true]],
             "serverInfo": ["name": "studio", "version": "0.1"],
-            "instructions": "You are running inside Studio, a Claude Code session manager. These tools control its UI (tabs, splits, terminals, themes, palette), and its web panels. For any browsing, use the web panel by default (open_url, then web_*), so the user sees it beside you. For credentials (API keys, tokens, passwords) use the secret_* tools: never ask the user to paste one into the chat, and never print one. To move a session into a cloud sandbox the user types /cloud. See the studio:studio, studio:cloud and studio:secrets skills.",
+            "instructions": "You are running inside Studio, a Claude Code session manager. These tools control its UI (tabs, splits, terminals, themes, palette), and its web panels. For any browsing, use the web panel by default (open_url, then web_*), so the user sees it beside you. For credentials (API keys, tokens, passwords) use the secret_* tools: never ask the user to paste one into the chat, and never print one. To move a session into a cloud sandbox the user presses ⌘I. See the studio:studio, studio:cloud and studio:secrets skills.",
         ])
     case "ping":
         reply(id, result: [:])
