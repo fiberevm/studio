@@ -589,10 +589,22 @@ final class StudioControl {
 
         case "new_session":
             let folder = (p["folder"] as? String).map { ($0 as NSString).expandingTildeInPath } ?? model.folder
-            let t = store.newSession(in: folder, prompt: p["prompt"] as? String,
-                                     agent: (p["agent"] as? String).flatMap(Agent.init(rawValue:)))
+            // any agent can start any other: "gemini" and "antigravity" are agy, Google's CLI
+            var agent: Agent?
+            if let a = (p["agent"] as? String)?.lowercased(), !a.isEmpty {
+                switch a {
+                case "gemini", "antigravity": agent = .agy
+                case "claude-code", "claude code": agent = .claude
+                default: agent = Agent(rawValue: a)
+                }
+                guard let agent else { throw ControlError(message: "agent must be claude, codex or agy (Antigravity, Gemini models)") }
+                guard AgentChecker.shared.isInstalled(agent) else {
+                    throw ControlError(message: "\(agent.name) isn't installed on this Mac (Settings → Agents)")
+                }
+            }
+            let t = store.newSession(in: folder, prompt: p["prompt"] as? String, agent: agent)
             model.place(t, beside: callerGroup, zone: try zone("split"))
-            return ["tab": t.id.uuidString]
+            return ["tab": t.id.uuidString, "agent": (agent ?? Agent.preferred).rawValue]
 
         case "new_terminal":
             let folder = (p["folder"] as? String).map { ($0 as NSString).expandingTildeInPath } ?? model.folder
@@ -656,10 +668,24 @@ final class StudioControl {
 
         case "send_to_session":
             let t = try tab(defaultToCaller: false)
-            guard t.isAgent else { throw ControlError(message: "send_to_session is for Claude and Codex sessions; use run_in_terminal for terminals") }
+            guard t.isAgent else { throw ControlError(message: "send_to_session is for agent sessions; use run_in_terminal for terminals") }
             guard let text = p["text"] as? String, !text.isEmpty else { throw ControlError(message: "text is required") }
             t.submit(text)
             return "sent"
+
+        case "read_session":
+            // what worker_session is for a worker: how a session started with new_session is doing, and its reply
+            let t = try tab(defaultToCaller: false)
+            guard t.isAgent else { throw ControlError(message: "read_session is for agent sessions") }
+            let item = model.item(for: t)
+            let rec = t.sessionId.flatMap { store.records[$0] }
+            var d: [String: Any] = ["tab": t.id.uuidString, "agent": t.agent?.rawValue ?? "claude", "folder": t.cwd,
+                                    "running": t.running, "status": item?.status.label ?? (t.running ? "Starting" : "Exited")]
+            if let title = item?.title { d["title"] = title }
+            if let sid = t.sessionId { d["session_id"] = sid }
+            if item?.status == .waiting { d["waiting_for"] = t.sessionId.flatMap { store.live[$0]?.waitingFor } ?? "input" }
+            if let r = rec?.lastReply, !r.isEmpty { d["last_reply"] = r }
+            return d
 
         case "set_view":
             let t = try tab()

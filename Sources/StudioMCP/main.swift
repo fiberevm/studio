@@ -26,9 +26,9 @@ let tools: [Tool] = [
     Tool(name: "set_font_size", description: "Set the terminal font size (8–28 pt).",
          properties: ["size": ["type": "number"]], required: ["size"]),
     Tool(name: "new_session",
-         description: "Start a new agent session in a tab (the user's default CLI: Claude Code or Codex, unless agent says which). By default it opens beside you in your group; pass split to open it in a new pane on that side. Optionally give it a first prompt.",
+         description: "Start a new agent session in a tab: Claude Code, Codex or Antigravity (Google's Gemini CLI), whichever agent you are yourself. Use agent to hand work to a different one (a second opinion, a review, a model better suited to the task); without it the user's default CLI opens. By default it opens beside you in your group; pass split to open it in a new pane on that side. Give it a first prompt that stands on its own: it knows nothing of your conversation. Returns its tab; follow up with read_session and send_to_session.",
          properties: ["prompt": ["type": "string", "description": "first message for the new session"],
-                      "agent": ["type": "string", "enum": ["claude", "codex", "agy"], "description": "which CLI (default: the user's setting): Claude Code, Codex or Antigravity"],
+                      "agent": ["type": "string", "enum": ["claude", "codex", "agy", "gemini"], "description": "which CLI (default: the user's setting): claude = Claude Code, codex = Codex, agy or gemini = Antigravity (Gemini models)"],
                       "split": direction,
                       "folder": ["type": "string", "description": "working directory (default: this project)"]],
          required: []),
@@ -98,9 +98,12 @@ let tools: [Tool] = [
     Tool(name: "web_eval", description: "Run JavaScript in a web panel's page (async function body; use return). For anything the other web_* tools don't cover.",
          properties: ["tab": ["type": "string"], "script": ["type": "string"]], required: ["script"]),
     Tool(name: "send_to_session",
-         description: "Send a message to another Claude session's prompt (as if the user typed it and pressed Return). Use get_state for tab ids. Use sparingly: it starts real work in that session.",
+         description: "Send a message to another agent session's prompt (Claude Code, Codex or Antigravity), as if the user typed it and pressed Return: a follow-up, or an answer to its question. Use get_state for tab ids. Use sparingly: it starts real work in that session.",
          properties: ["tab": ["type": "string"], "text": ["type": "string"]],
          required: ["tab", "text"]),
+    Tool(name: "read_session",
+         description: "Status of another agent session in Studio (one you started with new_session, or any tab from get_state): its agent, title, status (Working, Idle = finished its turn, Needs input = blocked on a permission or question, Starting, Exited), what it is waiting for, and its last reply. This is how you read the result of work you handed to another agent.",
+         properties: ["tab": ["type": "string"]], required: ["tab"]),
     // Secrets: used by name, never by value.
     Tool(name: "secret_list",
          description: "List the secrets Studio holds for the user (names, what they're for, expiry). Values are never shown. Check here before asking for a credential.",
@@ -287,7 +290,7 @@ while let line = readLine(strippingNewline: true) {
             "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
             "capabilities": ["tools": ["listChanged": true]],
             "serverInfo": ["name": "studio", "version": "0.1"],
-            "instructions": "You are running inside Studio, a Claude Code session manager. These tools control its UI (tabs, splits, terminals, themes, palette), and its web panels. For any browsing, use the web panel by default (open_url, then web_*), so the user sees it beside you. For credentials (API keys, tokens, passwords) use the secret_* tools: never ask the user to paste one into the chat, and never print one. To move a session into a cloud sandbox the user presses ⌘I. See the studio:studio, studio:cloud and studio:secrets skills.",
+            "instructions": "You are running inside Studio, a Claude Code session manager. These tools control its UI (tabs, splits, terminals, themes, palette), and its web panels. For any browsing, use the web panel by default (open_url, then web_*), so the user sees it beside you. For credentials (API keys, tokens, passwords) use the secret_* tools: never ask the user to paste one into the chat, and never print one. To move a session into a cloud sandbox the user presses ⌘I. You can hand work to other agents: new_session with agent (claude, codex, agy) starts a Claude Code, Codex or Antigravity (Gemini) session beside you, read_session reads its status and reply, send_to_session follows up. See the studio:studio, studio:cloud and studio:secrets skills.",
         ])
     case "ping":
         reply(id, result: [:])
