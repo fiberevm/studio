@@ -83,7 +83,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
 
     init(cwd: String, claudeArgs: [String], sessionId: String?, fontSize: CGFloat = 12, kind: Kind = .claude,
          native: Bool = false, id: UUID = UUID(), host: String? = nil, remote: (worker: String, session: String)? = nil,
-         sandbox: (id: String, name: String)? = nil, preparing: String? = nil) {
+         sandbox: (id: String, name: String)? = nil, preparing: String? = nil,
+         nativePrompt: String? = nil, nativeFork: String? = nil) {
         self.id = id
         self.remote = remote
         self.sandbox = sandbox
@@ -96,9 +97,15 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         super.init()
         Theme.apply(to: view, fontSize: fontSize)
         view.processDelegate = self
-        if let preparing { self.preparing = preparing; running = true }   // shows as starting, not exited
-        else if native, agent != nil, let sid = sessionId { startNative(sid) } else { start() }
+        if let preparing {   // shows as starting, not exited
+            self.preparing = preparing; running = true
+            if native { preparedNative = (nativePrompt, true) }
+        } else if native, agent != nil {
+            startNative(nativeFork ?? sessionId, prompt: nativePrompt, fork: nativeFork != nil)
+        } else { start() }
     }
+    /// A session waiting for its worktree that opens in the native view: its first message, if it has one.
+    private var preparedNative: (prompt: String?, on: Bool) = (nil, false)
 
     /// The worktree is ready (or wasn't made: `cwd` is then the original folder): start the process there.
     func finishPreparing(in cwd: String) {
@@ -106,7 +113,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         self.cwd = cwd
         preparing = nil
         running = false
-        start()
+        if preparedNative.on, agent != nil { startNative(nil, prompt: preparedNative.prompt) } else { start() }
     }
 
     // MARK: Native (non-TUI) mode
@@ -121,6 +128,19 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         get { Set(UserDefaults.standard.stringArray(forKey: "nativeSessions") ?? []) }
         set { UserDefaults.standard.set(Array(newValue), forKey: "nativeSessions") }
     }
+    /// Sessions the user switched to the terminal UI: they stay there when the default view is the native one.
+    static var terminalSessions: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "terminalSessions") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "terminalSessions") }
+    }
+    /// Settings → Appearance → Default view.
+    static var nativeByDefault: Bool { Pref.string(Pref.defaultView) == "native" }
+    /// Whether a session opens in the native view: the view it was last switched to with ⌘/, else the
+    /// default view. `sid` is nil for a session that is new.
+    static func opensNative(_ sid: String?) -> Bool {
+        guard let sid else { return nativeByDefault }
+        return nativeSessions.contains(sid) || (nativeByDefault && !terminalSessions.contains(sid))
+    }
 
     /// ⌘\: swap between Claude's terminal UI and the native view. Only one claude process ever runs
     /// for the conversation: the old one is stopped and the new one resumes it.
@@ -129,12 +149,13 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         if let n = native {
             n.stop()
             native = nil
-            if let sid = n.sessionId ?? sessionId { sessionId = sid; Self.nativeSessions.remove(sid) }
+            if let sid = n.sessionId ?? sessionId { sessionId = sid; Self.nativeSessions.remove(sid); Self.terminalSessions.insert(sid) }
             running = false
             restart()
         } else {
             guard let sid = sessionId else { return }
             Self.nativeSessions.insert(sid)
+            Self.terminalSessions.remove(sid)
             if running {
                 switchingToNative = true
                 if let h = hostName { SessionHost.kill(h); hostName = nil } else { kill(pid, SIGHUP) }
@@ -142,11 +163,14 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         }
     }
 
-    private func startNative(_ sid: String) {
-        let chat = NativeChat(cwd: cwd, tab: id, resume: sid, agent: agent ?? .claude)
+    /// Show the conversation in the native view: `sid` continued (or copied, with `fork`), or a new one when
+    /// it is nil, with `prompt` as its first message.
+    private func startNative(_ sid: String?, prompt: String? = nil, fork: Bool = false) {
+        let chat = NativeChat(cwd: cwd, tab: id, resume: sid, agent: agent ?? .claude, fork: fork)
         chat.onSessionId = { [weak self] s in self?.sessionId = s }
         native = chat
         nativeObserver = chat.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        if let prompt { chat.send(prompt) }
     }
     private var nativeObserver: Any?
 

@@ -102,15 +102,17 @@ final class NativeChat: ObservableObject {
     weak var inputView: NSView?
     var onSessionId: ((String) -> Void)?
 
-    init(cwd: String, tab: UUID, resume sid: String?, agent: Agent = .claude) {
+    /// `fork` (Claude Code only) continues a copy of conversation `sid` under a new id, which Claude reports
+    /// as it starts; the original is left as it was.
+    init(cwd: String, tab: UUID, resume sid: String?, agent: Agent = .claude, fork: Bool = false) {
         self.cwd = cwd
         self.tab = tab
-        self.sessionId = sid
+        self.sessionId = fork ? nil : sid
         self.agent = agent
         switch agent {
         case .claude:
             if let sid { loadHistory(sid) }
-            start(resume: sid, mode: Pref.string(Pref.nativePermissionMode) ?? lastMode)
+            start(resume: sid, mode: Pref.string(Pref.nativePermissionMode) ?? lastMode, fork: fork)
         case .agy:
             permissionMode = "auto"
             if let sid { loadAgyHistory(sid) }
@@ -138,11 +140,12 @@ final class NativeChat: ObservableObject {
     /// The permission mode the session last ran in (from its transcript), so native mode behaves the same.
     private var lastMode: String?
 
-    private func start(resume sid: String?, mode: String?) {
+    private func start(resume sid: String?, mode: String?, fork: Bool = false) {
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                     "--include-partial-messages", "--permission-prompt-tool", "stdio"]
         if let mode { args += ["--permission-mode", mode] }
         if let sid { args += ["--resume", sid] }
+        if fork { args += ["--fork-session"] }
         if let plugin = StudioControl.pluginDir { args += ["--plugin-dir", plugin] }
         if let cfg = StudioControl.mcpConfigPath { args += ["--mcp-config", cfg] }
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"

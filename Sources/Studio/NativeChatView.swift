@@ -1,20 +1,29 @@
 import SwiftUI
 import AppKit
 
-/// The colors Claude Code's terminal UI draws with, taken from the theme's ANSI palette the same way the
-/// TUI's are, so the native view looks like the terminal it replaces (and follows theme changes).
+/// The native view's colors, taken from the theme (its foreground, background and ANSI palette) so it follows
+/// theme changes.
 @MainActor enum TUIColor {
     private static func ansi(_ i: Int) -> SwiftUI.Color { SwiftUI.Color(nsColor: Theme.current.ansi[i]) }
     static var fg: SwiftUI.Color { SwiftUI.Color(nsColor: Theme.foreground) }
-    static var dim: SwiftUI.Color { fg.opacity(0.6) }                 // secondary text (SGR dim)
-    static var success: SwiftUI.Color { ansi(10) }                    // ● of a finished tool call
+    static var dim: SwiftUI.Color { fg.opacity(0.6) }                 // secondary text
+    static var success: SwiftUI.Color { ansi(10) }
     static var error: SwiftUI.Color { ansi(9) }
     static var warning: SwiftUI.Color { ansi(11) }
     static var code: SwiftUI.Color { ansi(12) }                       // `inline code`
     static var claude: SwiftUI.Color { ClaudeSpinner.orange }
-    /// The band behind your messages.
-    static var promptBand: SwiftUI.Color { Theme.current.isLight ? fg.opacity(0.07) : ansi(8) }
+    /// A quiet fill: your message's bubble, code blocks, a tool's output.
+    static var tint: SwiftUI.Color { fg.opacity(Theme.current.isLight ? 0.06 : 0.08) }
+    /// The prompt bar: the background lifted a step toward the text color, opaque so the conversation
+    /// scrolling under it doesn't show through.
+    static var card: SwiftUI.Color {
+        SwiftUI.Color(nsColor: Theme.background.blended(withFraction: Theme.current.isLight ? 0.0 : 0.07, of: Theme.foreground) ?? Theme.background)
+    }
+    static var cardBorder: SwiftUI.Color { fg.opacity(Theme.current.isLight ? 0.14 : 0.12) }
 }
+
+/// The widest the conversation and the prompt bar get: a readable line length, centered in a wide pane.
+private let chatColumn: CGFloat = 780
 
 /// Opens an image full size (a modal over the window).
 private struct ZoomImageKey: EnvironmentKey { static let defaultValue: (ChatImage) -> Void = { _ in } }
@@ -25,11 +34,11 @@ extension EnvironmentValues {
     }
 }
 
-/// Studio's own rendering of a Claude conversation, laid out and colored like Claude Code's terminal UI:
-/// everything left aligned, your messages on a band with a `>`, Claude's answers after a ●, and the tool
-/// calls in between folded into a work log that collapses to one line once the answer is in. Approvals sit
-/// inline; images show as thumbnails that open full size. The composer is a `>` prompt in the terminal font
-/// with the model on the left and the permission mode beside Send on the right.
+/// Studio's own rendering of a conversation, as a chat: a centered column in the system font, your messages
+/// in bubbles on the right, the agent's answers as plain prose on the left, and the tool calls in between
+/// folded into a work log that collapses to one line once the answer is in. Approvals sit inline; images
+/// show as thumbnails that open full size. The prompt bar floats over the bottom of the conversation: a
+/// rounded card with the text on top and the permission mode, model and Send underneath.
 struct NativeChatView: View {
     @ObservedObject var chat: NativeChat
     @EnvironmentObject var model: ProjectModel
@@ -37,35 +46,34 @@ struct NativeChatView: View {
     @State private var inputHeight: CGFloat = 20
     @State private var zoomed: ChatImage?
 
-    private var size: CGFloat { model.store.fontSize }
-    private var mono: Font { .system(size: size, design: .monospaced) }
+    /// Proportional text reads a little smaller than the terminal font at the same size.
+    private var size: CGFloat { model.store.fontSize + 1 }
+    private var background: SwiftUI.Color { SwiftUI.Color(nsColor: Theme.background) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
-                        ForEach(turns) { turn in
-                            TurnView(turn: turn, chat: chat, size: size, live: turn.id == turns.last?.id && chat.busy)
-                                .id(turn.id)
-                        }
-                        SwiftUI.Color.clear.frame(height: 1).id("bottom")
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 26) {
+                    ForEach(turns) { turn in
+                        TurnView(turn: turn, chat: chat, size: size, live: turn.id == turns.last?.id && chat.busy)
+                            .id(turn.id)
                     }
-                    .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    SwiftUI.Color.clear.frame(height: 1).id("bottom")
                 }
-                .background(ChatAnchor(chat: chat))   // so a selection in here is known to be this conversation's
-                .onChange(of: chat.items.count) { _, _ in withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo("bottom", anchor: .bottom) } }
-                .onChange(of: chat.streaming) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
-                .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
+                .frame(maxWidth: chatColumn, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 4)
+                .frame(maxWidth: .infinity)
             }
-            Hairline()
-            if !chat.comments.isEmpty { PendingComments(chat: chat, size: size) }
-            composer
+            .background(ChatAnchor(chat: chat))   // so a selection in here is known to be this conversation's
+            // the prompt bar floats: the conversation scrolls under it and ends above it
+            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            .onChange(of: chat.items.count) { _, _ in withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: chat.streaming) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
+            .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
         }
-        .font(mono)
+        .font(.system(size: size))
         .foregroundStyle(TUIColor.fg)
-        .background(SwiftUI.Color(nsColor: Theme.background))
+        .background(background)
         .environment(\.zoomImage) { zoomed = $0 }
         .overlay {
             // An image at full size, over the conversation: a click anywhere outside it (or esc) puts it away.
@@ -124,52 +132,73 @@ struct NativeChatView: View {
         return out
     }
 
-    // MARK: Composer
+    // MARK: Prompt bar
 
-    /// One line, like Claude Code's input: `>`, the text (growing to more lines as you type), then the
-    /// elapsed time while working, the permission mode and Send. On the terminal background, monospaced.
+    /// A rounded card floating over the bottom of the conversation: comments waiting to be sent, the text
+    /// (growing to more lines as you type), then a row with the permission mode and model on the left and
+    /// the elapsed time and Send (Stop while the agent works) on the right.
     private var composer: some View {
-        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let font = NSFont.systemFont(ofSize: size)
         let line = ceil(NSLayoutManager().defaultLineHeight(for: font)) + 2   // + the text view's 1pt insets
-        return HStack(alignment: .top, spacing: 10) {
-            Text(">").font(mono).foregroundStyle(TUIColor.fg).frame(height: line)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            if !chat.comments.isEmpty { PendingComments(chat: chat, size: size) }
             ChatInput(text: $draft, height: $inputHeight, fontSize: size,
                       placeholder: chat.exited ? "Session ended — ⌘/ to switch back to the terminal"
                                                : chat.busy ? "Queue a follow-up…" : "Ask \(chat.agent == .claude ? "Claude" : chat.agent.name) anything…",
                       onSubmit: send, onEscape: { chat.interrupt() }, register: { chat.inputView = $0 })
                 .frame(height: min(max(inputHeight, line), 240))
-            HStack(spacing: 10) {
-                if chat.busy, let start = chat.turnStartedAt {
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text(elapsed(ctx.date.timeIntervalSince(start))).foregroundStyle(TUIColor.dim).monospacedDigit()
-                    }
-                }
+                .padding(.horizontal, 16).padding(.top, 14)
+            HStack(spacing: 12) {
                 Menu {
                     ForEach(chat.modes, id: \.id) { m in
                         Button { chat.setPermissionMode(m.id) } label: { Label(m.label, systemImage: m.icon) }
                     }
                 } label: {
-                    Label(modeLabel, systemImage: modeIcon)
+                    HStack(spacing: 5) {
+                        Image(systemName: modeIcon)
+                        Text(modeLabel)
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                    }
+                    .foregroundStyle(TUIColor.dim)
+                    .contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton).fixedSize()
-                .foregroundStyle(TUIColor.dim)
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .help("Permission mode")
+                if let m = chat.model { Text(prettyModel(m)).lineLimit(1).help("Model: \(m)") }
+                Spacer(minLength: 8)
+                if chat.busy, let start = chat.turnStartedAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text(elapsed(ctx.date.timeIntervalSince(start))).monospacedDigit()
+                    }
+                }
                 Button(action: { chat.busy && !canSend ? chat.interrupt() : send() }) {
                     Image(systemName: chat.busy && !canSend ? "stop.fill" : "arrow.up")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(SwiftUI.Color(nsColor: Theme.background))
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(TUIColor.fg.opacity(!canSend && !chat.busy ? 0.25 : 0.9)))
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(background)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(TUIColor.fg.opacity(!canSend && !chat.busy ? 0.25 : 0.92)))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help(chat.busy && !canSend ? "Stop (esc)" : "Send (↵)")
             }
-            .font(.system(size: size - 1, design: .monospaced))
-            .frame(height: line)
+            .font(.system(size: size - 1.5))
+            .foregroundStyle(TUIColor.dim)
+            .padding(.leading, 14).padding(.trailing, 10).padding(.top, 10).padding(.bottom, 10)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SwiftUI.Color(nsColor: Theme.background))
+        .background(shape.fill(TUIColor.card))
+        .overlay(shape.strokeBorder(TUIColor.cardBorder))
+        .shadow(color: .black.opacity(Theme.current.isLight ? 0.10 : 0.32), radius: 16, y: 6)
+        .contentShape(shape)
+        .onTapGesture { chat.inputView?.window?.makeFirstResponder(chat.inputView) }   // anywhere on the card types
+        .frame(maxWidth: chatColumn)
+        .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 16)
+        .frame(maxWidth: .infinity)
+        // the conversation fades out as it goes under the bar
+        .background(LinearGradient(stops: [.init(color: background.opacity(0), location: 0),
+                                           .init(color: background, location: 0.55)],
+                                   startPoint: .top, endPoint: .bottom).allowsHitTesting(false))
     }
 
     /// There is something to send: text, or comments on a reply.
@@ -209,38 +238,39 @@ private struct TurnView: View {
     let live: Bool
     @State private var showWork = false
 
-    private var fg: SwiftUI.Color { SwiftUI.Color(nsColor: Theme.foreground) }
     private var hasPending: Bool { turn.work.contains { if case .permission = $0.kind { return $0.decided == nil }; return false } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             if let p = turn.prompt, case .user(let text) = p.kind {
-                // like the TUI: your message on a full-width band, after a ">"
-                VStack(alignment: .leading, spacing: 8) {
+                // your message: a bubble on the right, its images above it
+                VStack(alignment: .trailing, spacing: 8) {
+                    if !p.images.isEmpty { ImageStrip(images: p.images) }
                     if !text.isEmpty {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(">")
-                            Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        }
+                        Text(text).lineSpacing(size * 0.22)
+                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 14).padding(.vertical, 9)
+                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(TUIColor.tint))
                     }
-                    if !p.images.isEmpty { ImageStrip(images: p.images).padding(.leading, text.isEmpty ? 0 : 16) }
                 }
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(TUIColor.promptBand)
+                .padding(.leading, 64)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
             if !turn.work.isEmpty {
-                // While Claude works (or needs you), the log is open; once the answer is out it folds away.
+                // While the agent works (or needs you), the log is open; once the answer is out it folds away.
                 let open = live || hasPending || showWork
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 8) {
                     Button { withAnimation(.easeInOut(duration: 0.18)) { showWork.toggle() } } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .semibold))
-                                .rotationEffect(.degrees(open ? 90 : 0))
+                            if live && !hasPending { ClaudeSpinner(size: 11) }
                             Text(workSummary)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .rotationEffect(.degrees(open ? 90 : 0))
+                                .opacity(live || hasPending ? 0 : 1)
                         }
+                        .font(.system(size: size - 1))
                         .foregroundStyle(TUIColor.dim)
                         .contentShape(Rectangle())
                     }
@@ -248,24 +278,24 @@ private struct TurnView: View {
                     .disabled(live || hasPending)
 
                     if open {
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 7) {
                             ForEach(turn.work) { item in workRow(item) }
                         }
-                        .padding(.leading, 6)
-                        .overlay(alignment: .leading) { fg.opacity(0.12).frame(width: 1) }
+                        .padding(.leading, 12)
+                        .overlay(alignment: .leading) { TUIColor.fg.opacity(0.12).frame(width: 1).padding(.vertical, 2) }
                         .transition(.opacity)
                     } else if !workImages.isEmpty {
                         // screenshots and other images stay in view when the log folds away
-                        ImageStrip(images: workImages).padding(.leading, 14)
+                        ImageStrip(images: workImages)
                     }
                 }
             }
 
             ForEach(turn.answer) { item in
-                if case .text(let t) = item.kind { Answer(text: t, size: size) }
+                if case .text(let t) = item.kind { MarkdownView(text: t, size: size) }
             }
             if live && !chat.streaming.isEmpty {
-                Answer(text: chat.streaming, size: size)
+                MarkdownView(text: chat.streaming, size: size)
             } else if live && turn.answer.isEmpty && turn.work.isEmpty {
                 HStack(spacing: 8) { ClaudeSpinner(); Text("Thinking…").foregroundStyle(TUIColor.dim) }
             }
@@ -287,11 +317,12 @@ private struct TurnView: View {
         case .tool(_, let name, let summary):
             ToolRow(name: name, summary: summary, output: item.output, isError: item.isError, images: item.images, size: size)
         case .permission(_, let tool, let summary, let input):
-            PermissionRow(item: item, tool: tool, summary: summary, input: input, chat: chat)
+            PermissionRow(item: item, tool: tool, summary: summary, input: input, chat: chat, size: size)
         case .text(let t):
+            // what the agent said between steps
             Text(t.replacingOccurrences(of: "\n", with: " "))
+                .font(.system(size: size - 1))
                 .foregroundStyle(TUIColor.dim).lineLimit(2)
-                .padding(.leading, 8)
         default:
             EmptyView()
         }
@@ -300,8 +331,9 @@ private struct TurnView: View {
 
 // MARK: - Work log rows
 
-/// One line per tool call, as the TUI draws it: `● Name(target)`, the dot green when it worked and red when it
-/// failed. Click to see its output; images it returned (screenshots) show underneath.
+/// One line per tool call: an icon for the kind of tool (a spinner while it runs, red when it failed), its
+/// name, and what it was called on in the code font. Click to see its output; images it returned
+/// (screenshots) show underneath.
 private struct ToolRow: View {
     let name: String
     let summary: String
@@ -311,48 +343,72 @@ private struct ToolRow: View {
     let size: CGFloat
     @State private var expanded = false
 
+    private var icon: String {
+        switch name {
+        case "Bash": return "terminal"
+        case "Read": return "doc.text"
+        case "Write", "Edit", "NotebookEdit": return "pencil"
+        case "Grep", "Glob": return "magnifyingglass"
+        case "WebFetch", "WebSearch": return "globe"
+        case "Task", "Agent": return "person.2"
+        case "TodoWrite": return "checklist"
+        default: return name.hasPrefix("mcp__") ? "puzzlepiece.extension" : "wrench.and.screwdriver"
+        }
+    }
+    /// `mcp__studio__open_url` reads better as `studio · open_url`.
+    private var title: String {
+        guard name.hasPrefix("mcp__") else { return name }
+        return name.dropFirst(5).components(separatedBy: "__").joined(separator: " · ")
+    }
+    private var canExpand: Bool { output?.isEmpty == false }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Group {
                     if output == nil { ClaudeSpinner(size: 10) }
-                    else { Text("●").foregroundStyle(isError ? TUIColor.error : TUIColor.success) }
+                    else {
+                        Image(systemName: isError ? "exclamationmark.circle.fill" : icon)
+                            .font(.system(size: size - 2.5))
+                            .foregroundStyle(isError ? TUIColor.error : TUIColor.dim)
+                    }
                 }
-                .frame(width: 14)
-                (Text(name).bold() + Text(summary.isEmpty ? "" : "(\(summary))").foregroundColor(TUIColor.dim))
+                .frame(width: 16)
+                (Text(title).fontWeight(.medium)
+                 + Text(summary.isEmpty ? "" : "  " + summary.replacingOccurrences(of: "\n", with: " "))
+                    .font(.system(size: size - 2, design: .monospaced)).foregroundColor(TUIColor.dim))
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
             }
+            .font(.system(size: size - 1))
             .contentShape(Rectangle())
-            .onTapGesture { if output?.isEmpty == false { expanded.toggle() } }
-            .padding(.leading, 8)
+            .onTapGesture { if canExpand { expanded.toggle() } }
+            .modifier(HandWhen(canExpand))
+            .help(canExpand ? (expanded ? "Hide the output" : "Show the output") : "")
 
             if expanded, let out = output {
                 ScrollView {
-                    Text(out).font(.system(size: size - 1, design: .monospaced))
+                    Text(out).font(.system(size: size - 2, design: .monospaced))
                         .foregroundStyle(isError ? TUIColor.error : TUIColor.dim)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
+                        .padding(10)
                 }
                 .frame(maxHeight: 220)
-                .background(RoundedRectangle(cornerRadius: 6).fill(SwiftUI.Color(nsColor: Theme.foreground).opacity(0.05)))
-                .padding(.leading, 30)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(TUIColor.tint))
+                .padding(.leading, 24)
             }
-            if !images.isEmpty { ImageStrip(images: images).padding(.leading, 30) }
+            if !images.isEmpty { ImageStrip(images: images).padding(.leading, 24) }
         }
     }
 }
 
-/// Claude's prose after a ●, the way the TUI marks its messages.
-private struct Answer: View {
-    let text: String
-    let size: CGFloat
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("●").foregroundStyle(TUIColor.fg)
-            MarkdownView(text: text, size: size)
-        }
+/// The pointing hand over something that can be clicked, and nothing over something that can't.
+private struct HandWhen: ViewModifier {
+    let on: Bool
+    init(_ on: Bool) { self.on = on }
+    func body(content: Content) -> some View {
+        if on { content.modifier(PointingHandCursor()) } else { content }
     }
 }
 
@@ -367,8 +423,8 @@ private struct ImageStrip: View {
                     if let ns = img.image {
                         Image(nsImage: ns).resizable().interpolation(.high).scaledToFit()
                             .frame(maxWidth: 320, maxHeight: 180)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(SwiftUI.Color(nsColor: Theme.paneDivider)))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(SwiftUI.Color(nsColor: Theme.paneDivider)))
                             .contentShape(Rectangle())
                             .onTapGesture { zoom(img) }
                             .modifier(PointingHandCursor())
@@ -397,7 +453,7 @@ private struct ImageModal: View {
                     .onTapGesture { dismiss() }
             }
             HStack {
-                Text("\(Int(natural.width)) × \(Int(natural.height))").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                Text("\(Int(natural.width)) × \(Int(natural.height))").font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
                 Spacer()
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
@@ -408,31 +464,38 @@ private struct ImageModal: View {
             .padding(10)
         }
         .background(SwiftUI.Color(nsColor: Theme.background))
-        .overlay(Rectangle().stroke(SwiftUI.Color(nsColor: Theme.border)))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(SwiftUI.Color(nsColor: Theme.border)))
     }
 }
 
-/// Inline approval under the command it's about: Decline / Approve.
+/// Inline approval, a card under the step it's about: what wants to run, then Decline / Approve.
 private struct PermissionRow: View {
     let item: ChatItem
     let tool: String
     let summary: String
     let input: String
     @ObservedObject var chat: NativeChat
+    let size: CGFloat
     @State private var details = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
-                Image(systemName: "hand.raised.fill").foregroundStyle(NeedsYouDot.red).font(.system(size: 10.5)).frame(width: 14)
-                Text("\(tool) wants to run").foregroundStyle(.secondary)
+                Image(systemName: "hand.raised.fill").foregroundStyle(NeedsYouDot.red).font(.system(size: size - 2.5))
+                Text("\(tool) wants to run").fontWeight(.medium)
             }
-            Text(summary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(SwiftUI.Color(nsColor: Theme.foreground).opacity(0.05)))
-            if details { Text(input).foregroundStyle(.secondary).font(.system(size: 11, design: .monospaced)) }
+            Text(summary).font(.system(size: size - 1.5, design: .monospaced))
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(TUIColor.tint))
+            if details {
+                Text(input).foregroundStyle(TUIColor.dim).font(.system(size: size - 2, design: .monospaced)).textSelection(.enabled)
+            }
             if let d = item.decided {
-                Text(d ? "Approved" : "Declined").foregroundStyle(d ? .green : NeedsYouDot.red)
+                Label(d ? "Approved" : "Declined", systemImage: d ? "checkmark" : "xmark")
+                    .foregroundStyle(d ? TUIColor.success : NeedsYouDot.red)
             } else {
                 HStack(spacing: 8) {
                     Button("Decline") { chat.answer(item, allow: false) }
@@ -441,9 +504,10 @@ private struct PermissionRow: View {
                 }
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).stroke(item.decided == nil ? NeedsYouDot.red.opacity(0.5) : SwiftUI.Color(nsColor: Theme.paneDivider)))
-        .padding(.leading, 8)
+        .font(.system(size: size - 1))
+        .padding(12)
+        .background(shape.fill(TUIColor.card))
+        .overlay(shape.strokeBorder(item.decided == nil ? NeedsYouDot.red.opacity(0.55) : TUIColor.cardBorder))
     }
 }
 
@@ -457,20 +521,18 @@ struct MarkdownView: View {
     enum Block: Hashable { case para(String), heading(String, Int), code(String, String),
                            bullet(marker: String, text: String, indent: Int), rule,
                            table(header: [String], rows: [[String]]) }
-    /// A block and whether a blank line came before it in the source. Like the TUI, blocks are spaced by a
-    /// full empty line only where the text has one; lines that follow each other (a bold line and its list,
-    /// list items) stay together.
+    /// A block and whether a blank line came before it in the source. Blocks are set apart only where the
+    /// text has a blank line; lines that follow each other (a bold line and its list, list items) stay together.
     struct Entry: Hashable { let block: Block; let gap: Bool }
 
-    private var lineHeight: CGFloat {
-        ceil(NSLayoutManager().defaultLineHeight(for: NSFont.monospacedSystemFont(ofSize: size, weight: .regular)))
-    }
+    /// The space between the lines of a paragraph, and between two paragraphs.
+    private var leading: CGFloat { size * 0.28 }
+    private var paragraphGap: CGFloat { size * 0.85 }
 
     var body: some View {
-        let line = lineHeight
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.offset) { i, e in
-                block(e.block).padding(.top, i == 0 ? 0 : e.gap ? line : 2)
+                block(e.block).padding(.top, i == 0 ? 0 : e.gap ? paragraphGap : leading + 2)
             }
         }
         .textSelection(.enabled)
@@ -481,36 +543,34 @@ struct MarkdownView: View {
     private func block(_ b: Block) -> some View {
         switch b {
         case .para(let s):
-            Text(inline(s)).fixedSize(horizontal: false, vertical: true)
+            Text(inline(s)).lineSpacing(leading).fixedSize(horizontal: false, vertical: true)
         case .heading(let s, let level):
-            // Titles in the proportional system font, sized by level, with room above (GitHub-like rules under H1/H2).
-            VStack(alignment: .leading, spacing: 6) {
-                Text(inline(s))
-                    .font(.system(size: size + (level == 1 ? 10 : level == 2 ? 6 : level == 3 ? 3 : 1),
-                                  weight: level <= 2 ? .bold : .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                if level <= 2 { SwiftUI.Color(nsColor: Theme.paneDivider).frame(height: 1) }
-            }
-            .padding(.top, level == 1 ? 18 : level == 2 ? 14 : 10)
-            .padding(.bottom, 4)
+            // titles sized by level, with a little more room above than a paragraph gets
+            Text(inline(s))
+                .font(.system(size: size + (level == 1 ? 7 : level == 2 ? 4 : level == 3 ? 2 : 0.5),
+                              weight: level <= 2 ? .bold : .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, level <= 2 ? 8 : 4)
+                .padding(.bottom, 2)
         case .code(let lang, let code):
             VStack(alignment: .leading, spacing: 0) {
                 if !lang.isEmpty {
-                    Text(lang).font(.system(size: 10.5)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 6)
+                    Text(lang).font(.system(size: size - 2.5)).foregroundStyle(TUIColor.dim).padding(.horizontal, 12).padding(.top, 8)
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    Text(code).font(.system(size: size - 0.5, design: .monospaced)).padding(10)
+                    Text(code).font(.system(size: size - 1.5, design: .monospaced)).lineSpacing(2).padding(12)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8).fill(SwiftUI.Color(nsColor: Theme.foreground).opacity(0.06)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(TUIColor.tint))
         case .bullet(let marker, let s, let indent):
-            // the TUI's markers: "-" for plain items, the number for ordered ones; wrapped lines hang under the text
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(marker + " ")
-                Text(inline(s)).fixedSize(horizontal: false, vertical: true)
+            // a dot for plain items, the number for ordered ones; wrapped lines hang under the text
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(marker).monospacedDigit().foregroundStyle(TUIColor.dim)
+                    .frame(minWidth: size * 0.9, alignment: marker == "•" ? .center : .trailing)
+                Text(inline(s)).lineSpacing(leading).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.leading, CGFloat(indent) * 2 * (size * 0.6))
+            .padding(.leading, CGFloat(indent) * size * 1.3)
         case .rule:
             SwiftUI.Color(nsColor: Theme.paneDivider).frame(height: 1)
         case .table(let header, let rows):
@@ -523,7 +583,7 @@ struct MarkdownView: View {
                             Text(inline(c < header.count ? header[c] : "")).bold()
                                 .padding(.horizontal, 10).padding(.vertical, 5)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(SwiftUI.Color(nsColor: Theme.foreground).opacity(0.06))
+                                .background(TUIColor.tint)
                         }
                     }
                     line.frame(height: 1).gridCellUnsizedAxes(.horizontal)
@@ -538,8 +598,8 @@ struct MarkdownView: View {
                         if i < rows.count - 1 { line.opacity(0.6).frame(height: 1).gridCellUnsizedAxes(.horizontal) }
                     }
                 }
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(line))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(line))
             }
         }
     }
@@ -549,9 +609,10 @@ struct MarkdownView: View {
         let t = s.replacingOccurrences(of: #"<kbd>(.*?)</kbd>"#, with: "`$1`", options: .regularExpression)
             .replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: .regularExpression)
         var a = (try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t)
-        // inline code in the TUI's code color
+        // inline code: the code font, in the theme's code color
         for run in a.runs where run.inlinePresentationIntent?.contains(.code) == true {
             a[run.range].foregroundColor = TUIColor.code
+            a[run.range].font = .system(size: size - 1, design: .monospaced)
         }
         return a
     }
@@ -598,7 +659,7 @@ struct MarkdownView: View {
                 flushPara()
                 let indent = (line.count - line.drop(while: { $0 == " " }).count) / 2
                 let marker = trimmed[r].trimmingCharacters(in: .whitespaces)
-                add(.bullet(marker: marker.hasSuffix(".") ? marker : "-", text: String(trimmed[r.upperBound...]), indent: indent))
+                add(.bullet(marker: marker.hasSuffix(".") ? marker : "•", text: String(trimmed[r.upperBound...]), indent: indent))
                 continue
             }
             para.append(line)
@@ -646,7 +707,7 @@ struct ChatInput: NSViewRepresentable {
             super.draw(r)
             if string.isEmpty, let f = font {
                 (placeholder as NSString).draw(at: NSPoint(x: textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0), y: textContainerInset.height),
-                                               withAttributes: [.font: f, .foregroundColor: NSColor.tertiaryLabelColor])
+                                               withAttributes: [.font: f, .foregroundColor: Theme.foreground.withAlphaComponent(0.38)])
             }
         }
     }
@@ -694,7 +755,7 @@ struct ChatInput: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let tv = scroll.documentView as? Box else { return }
-        tv.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        tv.font = NSFont.systemFont(ofSize: fontSize)
         tv.textColor = Theme.foreground
         tv.insertionPointColor = Theme.accent
         tv.placeholder = placeholder

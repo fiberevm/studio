@@ -470,7 +470,8 @@ final class SessionStore: ObservableObject {
                 let host = e["tmux"].flatMap { SessionHost.enabled && SessionHost.exists($0) ? $0 : nil }
                 guard host != nil || scanQueue.sync(execute: { agent == .codex ? codexScanner.exists(sid) : agyScanner.exists(sid) })
                 else { forgotten.insert(sid); continue }
-                let native = TerminalSession.nativeSessions.contains(sid)
+                // one still running in its host session keeps its terminal UI, unless it was switched by hand
+                let native = host != nil ? TerminalSession.nativeSessions.contains(sid) : TerminalSession.opensNative(sid)
                 let t = agent == .codex ? newCodex(in: cwd, resume: sid, id: tab, host: native ? nil : host, native: native, origin: .restore)
                                         : newAgy(in: cwd, resume: sid, id: tab, host: native ? nil : host, native: native, origin: .restore)
                 out.append(t)
@@ -487,7 +488,7 @@ final class SessionStore: ObservableObject {
             guard live[sid] == nil else { continue }                  // running elsewhere → leave it
             guard Self.transcriptExists(sid) else { forgotten.insert(sid); continue } // never prompted
             let t = TerminalSession(cwd: Self.resumeDir(sid, fallback: cwd), claudeArgs: ["--resume", sid], sessionId: sid, fontSize: fontSize,
-                                    native: TerminalSession.nativeSessions.contains(sid))
+                                    native: TerminalSession.opensNative(sid))
             add(t, origin: .restore)
             out.append(t)
         }
@@ -549,11 +550,13 @@ final class SessionStore: ObservableObject {
         if let t = terminals.first(where: { $0.sessionId == sid }) { return t }
         if let r = records[sid] ?? history.first(where: { $0.id == sid }), r.agent != .claude {
             let dir = FileManager.default.fileExists(atPath: r.cwd) ? r.cwd : NSHomeDirectory()
-            return r.agent == .codex ? newCodex(in: dir, resume: sid, origin: .resume) : newAgy(in: dir, resume: sid, origin: .resume)
+            let native = TerminalSession.opensNative(sid)
+            return r.agent == .codex ? newCodex(in: dir, resume: sid, native: native, origin: .resume)
+                                     : newAgy(in: dir, resume: sid, native: native, origin: .resume)
         }
         let cwd = Self.resumeDir(sid, fallback: records[sid]?.cwd ?? live[sid]?.cwd ?? NSHomeDirectory())
         let t = TerminalSession(cwd: cwd, claudeArgs: ["--resume", sid], sessionId: sid, fontSize: fontSize,
-                                native: TerminalSession.nativeSessions.contains(sid))
+                                native: TerminalSession.opensNative(sid))
         add(t, origin: .resume)
         return t
     }
@@ -562,7 +565,10 @@ final class SessionStore: ObservableObject {
     /// The original keeps running untouched; the fork learns its own id once Claude starts.
     func fork(_ sid: String, cwd: String, agent: Agent = .claude) -> TerminalSession {
         if agent == .codex { return newCodex(in: cwd, fork: sid, origin: .fork) }
-        let t = TerminalSession(cwd: cwd, claudeArgs: ["--resume", sid, "--fork-session"], sessionId: nil, fontSize: fontSize)
+        // in the default view (the copy is a new session, with no view of its own yet)
+        let native = TerminalSession.nativeByDefault
+        let t = TerminalSession(cwd: cwd, claudeArgs: ["--resume", sid, "--fork-session"], sessionId: nil, fontSize: fontSize,
+                                native: native, nativeFork: native ? sid : nil)
         add(t, origin: .fork)
         return t
     }
@@ -575,13 +581,14 @@ final class SessionStore: ObservableObject {
         // The tab opens at once, showing "Creating worktree"; the agent starts when the worktree is ready.
         let wants = Worktrees.enabled && !folder.contains("/.claude/worktrees/")
         let name = Worktrees.newName()
+        let native = TerminalSession.nativeByDefault   // Settings → Appearance → Default view
         let t: TerminalSession
         switch agent {
-        case .codex: t = newCodex(in: folder, prompt: prompt, preparing: wants ? name : nil)
-        case .agy: t = newAgy(in: folder, prompt: prompt, preparing: wants ? name : nil)
+        case .codex: t = newCodex(in: folder, prompt: prompt, native: native, preparing: wants ? name : nil)
+        case .agy: t = newAgy(in: folder, prompt: prompt, native: native, preparing: wants ? name : nil)
         case .claude:
             t = TerminalSession(cwd: folder, claudeArgs: prompt.map { [$0] } ?? [], sessionId: nil, fontSize: fontSize,
-                                preparing: wants ? name : nil)
+                                native: native, preparing: wants ? name : nil, nativePrompt: prompt)
             add(t, origin: .new)
         }
         guard wants else { return t }
@@ -604,7 +611,8 @@ final class SessionStore: ObservableObject {
         let args = resume.map { ["resume", $0] } ?? fork.map { ["fork", $0] }
             ?? (resumeLast ? ["resume", "--last"] : prompt.map { ["--", $0] } ?? [])
         let t = TerminalSession(cwd: cwd, claudeArgs: args, sessionId: resume, fontSize: fontSize, kind: .codex,
-                                native: native, id: id, host: host, preparing: preparing)
+                                native: native && fork == nil && !resumeLast, id: id, host: host, preparing: preparing,
+                                nativePrompt: prompt)
         add(t, origin: origin)
         return t
     }
@@ -624,7 +632,7 @@ final class SessionStore: ObservableObject {
                 native: Bool = false, preparing: String? = nil, origin: SessionOrigin = .new) -> TerminalSession {
         let args = resume.map { ["--conversation", $0] } ?? prompt.map { ["-i", $0] } ?? []
         let t = TerminalSession(cwd: cwd, claudeArgs: args, sessionId: resume, fontSize: fontSize, kind: .agy,
-                                native: native, id: id, host: host, preparing: preparing)
+                                native: native, id: id, host: host, preparing: preparing, nativePrompt: prompt)
         add(t, origin: origin)
         return t
     }

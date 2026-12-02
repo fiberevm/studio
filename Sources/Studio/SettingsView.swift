@@ -6,6 +6,7 @@ enum Pref {
     static let keepSessionsAlive = "keepSessionsAlive"              // Bool, default true (needs tmux)
     static let nativePermissionMode = "nativePermissionMode"        // "" = same as the session
     static let defaultAgent = "defaultAgent"                        // Agent raw value, default "claude"
+    static let defaultView = "defaultView"                          // "native" or "" (the agent's terminal UI)
     static let autoCloseEmptyPanes = "autoCloseEmptyPanes"          // Bool, default true
 
     static func bool(_ k: String, default d: Bool) -> Bool { UserDefaults.standard.object(forKey: k) as? Bool ?? d }
@@ -253,6 +254,7 @@ private struct AppearanceSettings: View {
     @EnvironmentObject var store: SessionStore
     @AppStorage("sidebarVisible.v2") private var sidebar = false
     @AppStorage(MenuBarStatus.pref) private var menuBar = true
+    @AppStorage(Pref.defaultView) private var defaultView = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -268,6 +270,15 @@ private struct AppearanceSettings: View {
             }
             Row(title: "Text size", detail: "Terminals and the native view. ⌘+ / ⌘− / ⌘0.") {
                 Stepper("\(Int(store.fontSize)) pt", value: $store.fontSize, in: 9...24, step: 1)
+            }
+            Group_(title: "Sessions")
+            Row(title: "Default view",
+                detail: "How a session opens: the agent's own terminal UI, or Studio's native view (a chat with a floating prompt bar). ⌘/ switches one session, and a session you switched stays that way. Sessions still running in the background reattach in the terminal UI, and so do Codex forks.") {
+                Picker("", selection: $defaultView) {
+                    Text("Terminal UI").tag("")
+                    Text("Native view").tag("native")
+                }
+                .labelsHidden().fixedSize()
             }
             Group_(title: "Layout")
             ToggleRow(title: "Show session sidebar",
