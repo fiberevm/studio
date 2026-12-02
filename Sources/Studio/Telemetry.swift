@@ -1,7 +1,7 @@
 import Foundation
 
-/// Anonymous usage telemetry (PostHog), on unless you turn it off in Settings → Telemetry or on the welcome
-/// window's last page. It counts how Studio is used, never what you do with it: a random install id, the app
+/// Anonymous usage telemetry (PostHog), opt-in: off until you turn it on, on the welcome window's last page
+/// or in Settings → Telemetry. Nothing is sent, and no install id is made, before that. It counts how Studio is used, never what you do with it: a random install id, the app
 /// and macOS versions, and a few events (Studio opened, a session opened and with which agent, and how many
 /// tokens its sessions sent and received). No names, paths, prompts, code, output, IP-based location or
 /// anything else that could identify you or your work.
@@ -11,7 +11,7 @@ enum Telemetry {
     private static let endpoint = URL(string: "https://us.i.posthog.com/i/v0/e/")!
     private static let idKey = "telemetryId"
 
-    static var enabled: Bool { UserDefaults.standard.object(forKey: pref) as? Bool ?? true }
+    static var enabled: Bool { UserDefaults.standard.object(forKey: pref) as? Bool ?? false }
 
     /// Only the real app sends: never a preview copy or a throwaway side-by-side instance.
     private static var sending: Bool {

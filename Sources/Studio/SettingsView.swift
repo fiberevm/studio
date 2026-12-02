@@ -646,16 +646,16 @@ struct StartBranchSettings: View {
 // MARK: - Telemetry
 
 private struct TelemetrySettings: View {
-    @AppStorage(Telemetry.pref) private var enabled = true
+    @AppStorage(Telemetry.pref) private var enabled = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ToggleRow(title: "Share anonymous usage data",
-                      detail: "Helps us see which parts of Studio get used and what to improve. It never includes your code, prompts, file or project names, or anything else about your work.",
+                      detail: "Off unless you turn it on. Helps us see which parts of Studio get used and what to improve. It never includes your code, prompts, file or project names, or anything else about your work.",
                       isOn: $enabled)
             Group_(title: "What is sent")
             VStack(alignment: .leading, spacing: 6) {
-                bullet("A random id for this install, made up when Studio first runs")
+                bullet("A random id for this install, made up when the first event is sent")
                 bullet("Studio's version, whether it's a release or built from source, the macOS version and the chip type")
                 bullet("When Studio opens, and when a session opens: which agent (Claude Code, Codex or Antigravity), whether it is new, resumed, forked or reopened, and whether it got a worktree")
                 bullet("How many tokens your sessions sent and received, added up per agent every few minutes (counts only)")

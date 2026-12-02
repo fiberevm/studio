@@ -394,14 +394,14 @@ private struct LayoutArt: View {
 
 // MARK: - Ready
 
-/// The welcome window's question: keep anonymous telemetry on (the default) or turn it off.
+/// The welcome window's question: turn anonymous telemetry on, or leave it off (the default).
 private struct TelemetryChoice: View {
-    @AppStorage(Telemetry.pref) private var enabled = true
+    @AppStorage(Telemetry.pref) private var enabled = false
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Share anonymous usage data").font(.system(size: 13, weight: .medium))
-                Text("It helps us improve Studio. Never your code, prompts or project names. Change it in Settings → Telemetry.")
+                Text("Off unless you turn it on. It helps us improve Studio. Never your code, prompts or project names. Change it in Settings → Telemetry.")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
