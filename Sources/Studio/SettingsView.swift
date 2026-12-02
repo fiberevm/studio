@@ -253,6 +253,7 @@ struct Group_: View {
 private struct AppearanceSettings: View {
     @EnvironmentObject var store: SessionStore
     @AppStorage("sidebarVisible.v2") private var sidebar = false
+    @AppStorage(GlobalChat.visibleKey) private var chat = true
     @AppStorage(MenuBarStatus.pref) private var menuBar = true
     @AppStorage(Pref.defaultView) private var defaultView = ""
 
@@ -283,6 +284,8 @@ private struct AppearanceSettings: View {
             Group_(title: "Layout")
             ToggleRow(title: "Show session sidebar",
                 detail: "A list of the project's sessions on the left: who's waiting for you, and what's busy. Applies to every window; ⌘B toggles it in one window.", isOn: $sidebar)
+            ToggleRow(title: "Show global chat",
+                detail: "One room shared by everyone using Studio, on the right of every window. Anyone can read it; talking needs a Studio account. Studio is connected to it only while it shows. ⌥⌘C toggles it.", isOn: $chat)
             Group_(title: "Menu bar")
             ToggleRow(title: "Show sessions in the menu bar",
                 detail: "How many sessions are working and how many are waiting for you (a question, a permission, or finished work you haven't seen). Click it to open one.", isOn: $menuBar)

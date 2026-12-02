@@ -181,6 +181,8 @@ struct AppCommands: Commands {
             Button("Toggle Sidebar") { project?.sidebarVisible.toggle() }
                 .keyboardShortcut("b")
                 .disabled(project == nil)
+            Button("Toggle Global Chat") { GlobalChat.toggle() }
+                .keyboardShortcut("c", modifiers: [.command, .option])
             Button("Equalize Pane Sizes") { project?.equalize() }
                 .disabled(project == nil)
             Button("Single Pane") { project?.applyPreset(.single) }

@@ -85,6 +85,9 @@ extension Notification.Name { static let studioLaunchNewSession = Notification.N
 
 struct ProjectView: View {
     @StateObject private var model: ProjectModel
+    /// The global chat on the right (⌥⌘C). On until closed, so Studio first opens with it.
+    @AppStorage(GlobalChat.visibleKey) private var chatVisible = true
+    @AppStorage(GlobalChat.widthKey) private var chatWidth: Double = 300
     @Environment(\.openSettings) private var openSettings
 
     init(folder: String, store: SessionStore) {
@@ -104,6 +107,10 @@ struct ProjectView: View {
                     SidebarEdge()
                 }
                 LayoutView(node: model.root)
+                if chatVisible {
+                    ChatEdge()
+                    ChatPanel().frame(width: chatWidth)
+                }
             }
         }
         .overlay(alignment: .top) {

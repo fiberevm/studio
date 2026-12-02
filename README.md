@@ -183,7 +183,9 @@ The worker listens on port 7420 and Studio talks to it directly, so the Mac must
 
 **Updates:** a downloaded Studio keeps itself up to date. About once a day it checks the latest release, downloads a new version in the background, verifies its signature and installs it when you quit. Once it's downloaded, an **Update to x.y.z** pill appears in the title bar: click it to restart into the new version right away (sessions keep running in tmux), see what's new, or put it off. *Studio → Check for Updates…* checks right away, and Settings → About turns automatic updates off. Releases up to 0.0.6 have no updater: download the latest `Studio.dmg` once. A build from source never updates itself. **Settings → Updates** lists every release with its notes, checks for a new one (Studio → Check for Updates… opens a window with the download's progress and Install Now), and installs any earlier version to go back to (signature checked, sessions keep running; automatic updates turn off so it stays there).
 
-**Telemetry (opt-in):** Studio sends nothing unless you turn telemetry on. The welcome window's last page asks, with the switch off; you can change it any time in Settings → Telemetry. If you turn it on, Studio sends anonymous usage events to PostHog: a random install id, the app and macOS versions, when Studio opens, when a session opens (which agent, and whether it is new, resumed, forked or reopened at launch), and how many tokens Studio's sessions sent and received, summed per agent every 5 minutes (`tokens_processed`). Never prompts, code, output, secrets, file, project or branch names, paths, or IP-based location.
+**Global chat:** a panel on the right of the window (<kbd>⌥⌘C</kbd>, or Settings → Appearance) with one room that everyone using Studio is in. It is open the first time you run Studio. Anyone can read it; to talk you sign in to a Studio account, and you appear under your first name. A message is one line of plain text, up to 280 characters: `*bold*` and `_underline_` are drawn, and there are no links or images. Every message is read by a moderator ([TypeSafe AI](https://typesafe.ai)) on Studio's server before anyone sees it. While the panel shows, Studio holds a connection to Studio's server (that is how the "online" count is kept: signed-in people, plus connections that are not signed in); nothing about your sessions or projects is sent. Hide the panel and the connection closes.
+
+**Telemetry (opt-in):** Studio sends no usage data unless you turn telemetry on. The welcome window's last page asks, with the switch off; you can change it any time in Settings → Telemetry. If you turn it on, Studio sends anonymous usage events to PostHog: a random install id, the app and macOS versions, when Studio opens, when a session opens (which agent, and whether it is new, resumed, forked or reopened at launch), and how many tokens Studio's sessions sent and received, summed per agent every 5 minutes (`tokens_processed`). Never prompts, code, output, secrets, file, project or branch names, paths, or IP-based location.
 
 **Build from source** — requirements: **macOS 14+**, **Xcode 16+ / Swift 6 toolchain**, and [Claude Code](https://docs.claude.com/en/docs/claude-code) (or [Codex](https://github.com/openai/codex), or Antigravity's `agy`) installed and logged in. Recommended: [tmux](https://github.com/tmux/tmux) (`brew install tmux`) so sessions survive Studio restarts. Optional: the [`gh` CLI](https://cli.github.com) for PR detection, and the [`boat` CLI](https://boat.dev) for sandboxes.
 
@@ -226,6 +228,7 @@ open build/Studio.app --args --resume <session-id>        # resume a specific se
 | <kbd>⇧⌘W</kbd> | Close window |
 | <kbd>⌘,</kbd> | Settings: appearance (themes, text size, sidebar), agents (default CLI; each one's version and login, with *Log In…*), sessions, worktrees, secrets, your account |
 | <kbd>⌘B</kbd> | Toggle the session sidebar |
+| <kbd>⌥⌘C</kbd> | Toggle the global chat |
 | <kbd>⌘+</kbd> / <kbd>⌘−</kbd> / <kbd>⌘0</kbd> | Text size |
 
 ## Studio MCP
@@ -301,6 +304,7 @@ Sources/Studio/          the app
   Secrets.swift            secrets: the store (keychain), scrubbing command output, the request panel, Settings → Secrets
   Account.swift            the Studio account: browser sign-in (WorkOS, through studio-server), its tokens, Settings → Account (and the link to the Studio Cloud dashboard)
   UpdatesSettings.swift    Settings → Updates: releases and their notes, installing another version
+  GlobalChat.swift         the global chat: its connection to studio-server (/v1/chat), *bold* and _underline_, the panel on the right
   Telemetry.swift          anonymous usage events (opt-in: welcome window or Settings → Telemetry)
   Updater.swift            in-app updates (Sparkle): background check, the title bar nudge, Check for Updates…, the Settings → About switch
 Sources/StudioMCP/       the stdio MCP server bundled next to the app
