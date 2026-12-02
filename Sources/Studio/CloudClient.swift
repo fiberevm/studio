@@ -42,8 +42,11 @@ enum CloudAPI {
         return json
     }
 
-    struct Sandbox {
+    struct Sandbox: Equatable {
         let id: String, name: String, state: String, reason: String, agentConnected: Bool
+        /// Claude in it is in the middle of a turn.
+        let working: Bool
+        let created: Date
         init?(_ json: Any?) {
             guard let d = json as? [String: Any], let id = d["id"] as? String else { return nil }
             self.id = id
@@ -51,12 +54,22 @@ enum CloudAPI {
             state = d["state"] as? String ?? ""
             reason = d["state_reason"] as? String ?? ""
             agentConnected = d["agent_connected"] as? Bool ?? false
+            working = (d["claude"] as? [String: Any])?["working"] as? Bool ?? false
+            let stamp = d["created_at"] as? String ?? ""
+            let fractional = ISO8601DateFormatter()
+            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            created = fractional.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp) ?? .distantPast
         }
     }
 
-    static func sandbox(_ id: String) async throws -> Sandbox? {
+    /// The account's sandboxes that still exist, running or stopped.
+    static func sandboxes() async throws -> [Sandbox] {
         let list = (try await call("GET", "v1/boxes") as? [String: Any])?["boxes"] as? [Any] ?? []
-        return list.compactMap(Sandbox.init).first { $0.id == id && $0.state != "deleted" }
+        return list.compactMap(Sandbox.init).filter { $0.state != "deleted" }
+    }
+
+    static func sandbox(_ id: String) async throws -> Sandbox? {
+        try await sandboxes().first { $0.id == id }
     }
 
     /// Starts a stopped sandbox if need be and waits until the agent inside it answers. `say` gets what the

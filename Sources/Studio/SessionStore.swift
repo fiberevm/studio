@@ -80,6 +80,7 @@ final class SessionStore: ObservableObject {
         MenuBarStatus.shared.start(store: self)
         // worker tabs' titles and status come from the worker registry
         WorkerRegistry.shared.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
+        CloudSessions.shared.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         refreshLive()
         rescanTranscripts()
         liveTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -337,6 +338,30 @@ final class SessionStore: ObservableObject {
                 key: "t:\(t.id)", sessionId: nil, title: "\(name) · \(title)",
                 cwd: t.cwd, status: status, inApp: true, entrypoint: "worker", pid: nil,
                 startedAt: t.createdAt, updatedAt: s?.created ?? t.createdAt,
+                activity: status == .working ? .thinking : nil))
+        }
+        // cloud sandboxes: the ones open in a tab, and the ones sent from a folder on this Mac that aren't
+        // (a click on those opens the tab)
+        let cloud = CloudSessions.shared
+        var open = Set<String>()
+        for t in terminals where t.isCloud {
+            guard let s = t.sandbox else { continue }
+            open.insert(s.id)
+            let now = cloud.sandbox(s.id)
+            let status = !t.running ? SessionStatus.exited : now == nil ? .idle : CloudSessions.status(now)
+            items.append(ActiveItem(
+                key: "t:\(t.id)", sessionId: nil, title: "Cloud · \(now?.name ?? s.name)",
+                cwd: t.cwd, status: status, inApp: true, entrypoint: "cloud", pid: nil,
+                startedAt: t.createdAt, updatedAt: t.createdAt,
+                activity: status == .working ? .thinking : nil))
+        }
+        for s in cloud.sandboxes where !open.contains(s.id) {
+            guard let folder = cloud.folders[s.id] else { continue }
+            let status = CloudSessions.status(s)
+            items.append(ActiveItem(
+                key: "c:\(s.id)", sessionId: nil, title: "Cloud · \(s.name)",
+                cwd: folder, status: status, inApp: false, entrypoint: "cloud", pid: nil,
+                startedAt: s.created, updatedAt: s.created,
                 activity: status == .working ? .thinking : nil))
         }
         for (sid, info) in live where !covered.contains(sid) {
@@ -655,6 +680,14 @@ final class SessionStore: ObservableObject {
 
     /// Set while the app quits: windows closing then must not end hosted sessions.
     static var terminating = false
+
+    /// A tab on a cloud sandbox's Claude: the one already open for it, else a new one.
+    func newCloudTab(sandbox: String, name: String, cwd: String) -> TerminalSession {
+        if let t = terminals.first(where: { $0.sandbox?.id == sandbox }) { return t }
+        let t = TerminalSession(cwd: cwd, claudeArgs: [], sessionId: nil, fontSize: fontSize, kind: .cloud, sandbox: (sandbox, name))
+        add(t)
+        return t
+    }
 
     func newShell(in cwd: String) -> TerminalSession {
         let t = TerminalSession(cwd: cwd, claudeArgs: [], sessionId: nil, fontSize: fontSize, kind: .shell)

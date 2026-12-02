@@ -106,7 +106,7 @@ A session doesn't have to run on your Mac. Studio Cloud moves it to a **sandbox*
 
 The dashboard lists your sandboxes, running and past. Each one's page has start, stop and delete, a terminal in the browser, and the conversation, which is kept after the sandbox stops or is deleted. **Usage** shows sandbox-hours per day and provider.
 
-Studio does this itself, talking to Studio's server as your account. Sandboxes are listed, opened, stopped and deleted in the [dashboard](https://app.getstudio.dev).
+Studio does this itself, talking to Studio's server as your account. A session you sent stays in its project's sidebar as "Cloud · name": click it to open it in a tab again, and ⌘K lists every sandbox in your account. Sandboxes are stopped and deleted in the [dashboard](https://app.getstudio.dev).
 
 ### Providers
 

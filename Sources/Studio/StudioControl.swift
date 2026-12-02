@@ -787,7 +787,7 @@ final class StudioControl {
                             let item = m.item(for: t)
                             var d: [String: Any] = [
                                 "tab": t.id.uuidString,
-                                "kind": t.isWeb ? "web" : t.isShell ? "terminal" : t.isWorker ? "worker" : t.agent?.rawValue ?? "claude",
+                                "kind": t.isWeb ? "web" : t.isShell ? "terminal" : t.isWorker ? "worker" : t.isCloud ? "cloud" : t.agent?.rawValue ?? "claude",
                                 "title": t.isWeb ? (t.webTitle.isEmpty ? (t.url?.absoluteString ?? "web") : t.webTitle) : t.isShell ? (t.terminalTitle.isEmpty ? "terminal" : t.terminalTitle) : (item?.title ?? "New session"),
                                 "selected": g.selection == "t:\(t.id)",
                                 "running": t.running,

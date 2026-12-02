@@ -289,6 +289,11 @@ struct CommandPalette: View {
                                  subtitle: ws.cwd, leading: .icon("server.rack"), run: { m.openWorkerSession(w, ws) }))
             }
         }
+        // cloud sandboxes with no tab open: any of the account's, not only this folder's
+        for box in CloudSessions.shared.sandboxes where !s.terminals.contains(where: { $0.sandbox?.id == box.id }) {
+            list.append(Item(id: "cloud:\(box.id)", title: "Cloud: Open \(box.name)", subtitle: box.state,
+                             leading: .icon("cloud"), run: { m.openCloud(box.id) }))
+        }
         if reg.workers.isEmpty {
             list.append(cmd("Worker: Add a Worker…", "", "server.rack") { openSettings(section: "workers") })
         }

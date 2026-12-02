@@ -321,6 +321,15 @@ final class ProjectModel: ObservableObject {
         return t
     }
 
+    /// Show a cloud sandbox's session: its tab if one is open (in any window's layout it is selected), else a
+    /// new tab on it here. A stopped sandbox starts when the tab connects.
+    func openCloud(_ sandbox: String) {
+        let cloud = CloudSessions.shared
+        let name = cloud.sandbox(sandbox)?.name ?? "sandbox"
+        select(store.newCloudTab(sandbox: sandbox, name: name, cwd: cloud.folders[sandbox] ?? folder))
+        focusTerminal()
+    }
+
     /// Open a tab for a session already running on a worker.
     func openWorkerSession(_ w: Worker, _ s: WorkerSession) {
         select(store.newWorkerTab(worker: w.id, session: s.id, cwd: s.cwd, agent: s.agent, origin: .resume))
@@ -653,6 +662,7 @@ final class ProjectModel: ObservableObject {
                     if t.isWeb { return "web:" + (t.url?.absoluteString ?? "about:blank") }
                     if t.isFile { return t.filePath.map { "file:" + $0 } ?? "files:" + (t.explorerRoot ?? "") }
                     if t.isWorker, let r = t.remote { return "worker:\(r.worker)|\(r.session)|\(t.cwd)" }
+                    if t.isCloud, let s = t.sandbox { return "cloud:\(s.id)|\(s.name)|\(t.cwd)" }
                     if t.isAgent, !t.isClaude, let sid = t.sessionId { return sid }   // restored like a Claude tab, by session id
                     if t.isAgy { return "agy:" + t.cwd }   // not prompted yet: a fresh agy there
                     if t.isCodex {
@@ -724,6 +734,10 @@ final class ProjectModel: ObservableObject {
                         // a session on a worker: reattach (if it has ended, the tab says so)
                         let parts = sid.dropFirst(7).split(separator: "|", maxSplits: 2).map(String.init)
                         t = parts.count == 3 ? store.newWorkerTab(worker: parts[0], session: parts[1], cwd: parts[2]) : nil
+                    } else if sid.hasPrefix("cloud:") {
+                        // a cloud sandbox's terminal: reconnect (if the sandbox is gone, the tab says so)
+                        let parts = sid.dropFirst(6).split(separator: "|", maxSplits: 2).map(String.init)
+                        t = parts.count == 3 ? store.newCloudTab(sandbox: parts[0], name: parts[1], cwd: parts[2]) : nil
                     } else if sid.hasPrefix("agy:") {
                         let cwd = String(sid.dropFirst(4))
                         t = store.newAgy(in: FileManager.default.fileExists(atPath: cwd) ? cwd : folder, origin: .restore)

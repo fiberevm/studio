@@ -405,7 +405,7 @@ private struct StepMark: View {
 extension ProjectModel {
     /// ⌘I: move the selected Claude session to a cloud sandbox, and put a terminal on it in its place.
     func sendToCloud(_ t: TerminalSession? = nil) {
-        guard let t = t ?? selectedTerminal, t.isClaude, !t.isWorker else { showToast("Select a Claude session to send to the cloud"); return }
+        guard let t = t ?? selectedTerminal, t.isClaude else { showToast("Select a Claude session to send to the cloud"); return }
         guard let sessionId = t.sessionId else { showToast("Send a message first: there's no conversation to move yet"); return }
         guard t.cloud == nil else { return }
         let handoff = CloudHandoff()
@@ -423,12 +423,11 @@ extension ProjectModel {
                 return
             }
             // The conversation lives in the sandbox now. A terminal on it takes this tab's place.
-            let cloud = store.newShell(in: t.cwd)
+            // It shows in the sidebar under this folder from now on, tab or no tab.
+            CloudSessions.shared.note(sandbox.id, folder: t.cwd)
+            let cloud = store.newCloudTab(sandbox: sandbox.id, name: sandbox.name, cwd: t.cwd)
             place(cloud, beside: group(containing: t.id) ?? activeGroup, zone: .center)
-            // studio-attach is the tab's terminal on the sandbox (it gets its token from this app, and reconnects)
-            let exe = ((Bundle.main.executablePath ?? "") as NSString).deletingLastPathComponent + "/studio-attach"
-            try? await Task.sleep(for: .milliseconds(600))   // the shell needs a moment before it reads input
-            cloud.type("clear; exec '\(exe)' --cloud '\(Account.serverURL.absoluteString)' \(sandbox.id)\r")
+            Task { await CloudSessions.shared.refresh() }
             handoff.connected()
             try? await Task.sleep(for: .milliseconds(700))   // let the last tick be seen
             t.cloud = nil

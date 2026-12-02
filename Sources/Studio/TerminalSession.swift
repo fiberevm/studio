@@ -29,7 +29,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     private let claudeArgs: [String]
     /// .claude runs a Claude Code session; .codex runs OpenAI's Codex CLI; .shell is a plain terminal (⌃`),
     /// like VS Code's integrated terminal.
-    enum Kind { case claude, codex, agy, worker, shell, web, file }
+    enum Kind { case claude, codex, agy, worker, cloud, shell, web, file }
     let kind: Kind
     var isShell: Bool { kind == .shell }
     var isClaude: Bool { kind == .claude }
@@ -39,6 +39,10 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     var isWorker: Bool { kind == .worker }
     /// For .worker: which worker and which of its sessions.
     let remote: (worker: String, session: String)?
+    /// A session in a cloud sandbox; this tab is only its terminal. Closing it leaves the sandbox running.
+    var isCloud: Bool { kind == .cloud }
+    /// For .cloud: the sandbox, and its name when the tab was opened.
+    let sandbox: (id: String, name: String)?
     /// A coding agent's session (Claude Code or Codex), as opposed to a plain terminal or web panel.
     var isAgent: Bool { agent != nil }
     /// A conversation Studio started itself: all its tokens are Studio's (TokenMeter). Resumed ones count from
@@ -79,9 +83,10 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
 
     init(cwd: String, claudeArgs: [String], sessionId: String?, fontSize: CGFloat = 12, kind: Kind = .claude,
          native: Bool = false, id: UUID = UUID(), host: String? = nil, remote: (worker: String, session: String)? = nil,
-         preparing: String? = nil) {
+         sandbox: (id: String, name: String)? = nil, preparing: String? = nil) {
         self.id = id
         self.remote = remote
+        self.sandbox = sandbox
         self.hostName = host
         self.kind = kind
         self.cwd = cwd
@@ -164,6 +169,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         case .codex: launchCodex(claudeArgs)
         case .agy: launchCLI(["agy"] + claudeArgs)
         case .worker: launchWorker()
+        case .cloud: launchCloud()
         case .web, .file: running = true    // no process; the page lives in webView, the file in fileDoc
         }
     }
@@ -190,6 +196,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         case .codex: launchCodex(["resume"] + (sessionId.map { [$0] } ?? ["--last"]))
         case .agy: launchCLI(["agy"] + (sessionId.map { ["--conversation", $0] } ?? ["--continue"]))
         case .worker: launchWorker()
+        case .cloud: launchCloud()
         default: launch(sessionId.map { ["--resume", $0] } ?? claudeArgs)
         }
     }
@@ -209,6 +216,18 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         let env = Self.childEnvironment(tab: id) + ["STUDIO_WORKER_TOKEN=\(w.token)"]
         view.startProcess(executable: exe, args: [w.url, r.session], environment: env, execName: nil,
                           currentDirectory: NSHomeDirectory())
+        pid = view.process.shellPid
+        running = true
+        exitCode = nil
+    }
+
+    /// The session lives in a cloud sandbox; this runs studio-attach --cloud, which bridges the tab to it,
+    /// starts the sandbox if it was stopped, and reconnects by itself. It signs in through this app.
+    private func launchCloud() {
+        guard let s = sandbox else { return }
+        let exe = ((Bundle.main.executablePath ?? "") as NSString).deletingLastPathComponent + "/studio-attach"
+        view.startProcess(executable: exe, args: ["--cloud", Account.serverURL.absoluteString, s.id],
+                          environment: Self.childEnvironment(tab: id), execName: nil, currentDirectory: NSHomeDirectory())
         pid = view.process.shellPid
         running = true
         exitCode = nil

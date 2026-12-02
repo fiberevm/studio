@@ -100,6 +100,7 @@ struct ProjectView: View {
                 if model.sidebarVisible {
                     Sidebar()
                         .frame(width: model.sidebarWidth)
+                        .task(id: model.folder) { CloudSessions.shared.adopt(folder: model.folder) }
                     SidebarEdge()
                 }
                 LayoutView(node: model.root)
@@ -313,7 +314,10 @@ struct Sidebar: View {
                    attention: item.sessionId.map(model.store.attention.contains) ?? false,
                    selected: model.selection == item.key,
                    prs: item.sessionId.flatMap { model.store.prs[$0] } ?? [])
-            .onTapGesture { model.selection = item.key }
+            .onTapGesture {
+                // a cloud session with no tab: a click opens one
+                if item.key.hasPrefix("c:") { model.openCloud(String(item.key.dropFirst(2))) } else { model.selection = item.key }
+            }
             .onDrag {
                 // in-app sessions can be dragged from the sidebar into a split, like tabs
                 if item.key.hasPrefix("t:"), let t = model.store.terminals.first(where: { "t:\($0.id)" == item.key }) {
@@ -368,6 +372,10 @@ struct Sidebar: View {
             if !t.running { Button("Restart") { t.restart() } }
             if model.isOpen(t) { Button("Close Tab") { model.closeKeepingRunning(t) } }
             Button("End Session") { model.endSession(t) }
+        } else if item.key.hasPrefix("c:") {
+            let id = String(item.key.dropFirst(2))
+            Button("Open as Tab") { model.openCloud(id) }
+            Button("Open in Dashboard") { NSWorkspace.shared.open(URL(string: Account.dashboardURL.absoluteString + "/#sandboxes/\(id)")!) }
         } else if let sid = item.sessionId {
             Button("Open as Tab") { model.resume(sid) }
             if let pid = item.pid {
@@ -420,7 +428,7 @@ struct SessionRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .modifier(PointingHandCursor())
-        .help("\(item.title)\n\(item.status.label) · \(abbreviatePath(item.cwd))\(item.inApp ? "" : "\nRunning outside Studio (pid \(item.pid ?? 0))")")
+        .help("\(item.title)\n\(item.status.label) · \(abbreviatePath(item.cwd))\(item.inApp ? "" : item.entrypoint == "cloud" ? "\nIn a cloud sandbox. Click to open it in a tab." : "\nRunning outside Studio (pid \(item.pid ?? 0))")")
     }
 }
 
