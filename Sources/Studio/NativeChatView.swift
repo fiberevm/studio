@@ -82,7 +82,7 @@ struct NativeChatView: View {
                     SwiftUI.Color.black.opacity(0.6)
                         .contentShape(Rectangle())
                         .onTapGesture { zoomed = nil }
-                    ImageModal(image: image) { zoomed = nil }
+                    ImageModal(image: image, all: chat.items.flatMap(\.images), show: { zoomed = $0 }) { zoomed = nil }
                         .shadow(color: .black.opacity(0.4), radius: 24, y: 8)
                         .padding(24)
                 }
@@ -437,9 +437,30 @@ private struct ImageStrip: View {
 }
 
 /// An image full size, as large as the screen allows; esc, click or Close dismisses it.
+/// ← and → step through the conversation's images in order.
 private struct ImageModal: View {
     let image: ChatImage
+    /// Every image in the conversation, in order.
+    let all: [ChatImage]
+    let show: (ChatImage) -> Void
     let dismiss: () -> Void
+
+    private func step(_ by: Int) -> ChatImage? {
+        guard let i = all.firstIndex(of: image), all.indices.contains(i + by) else { return nil }
+        return all[i + by]
+    }
+
+    private func arrow(_ icon: String, key: KeyEquivalent, to: ChatImage?, help: String) -> some View {
+        Button { if let to { show(to) } } label: {
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).frame(width: 22, height: 20).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(key, modifiers: [])
+        .disabled(to == nil)
+        .opacity(to == nil ? 0.3 : 1)
+        .help(help)
+    }
+
     var body: some View {
         let ns = image.image
         // it sits over the conversation now, so it is sized to the window it is in
@@ -453,6 +474,11 @@ private struct ImageModal: View {
                     .onTapGesture { dismiss() }
             }
             HStack {
+                if all.count > 1 {
+                    arrow("chevron.left", key: .leftArrow, to: step(-1), help: "Previous image (←)")
+                    Text("\((all.firstIndex(of: image) ?? 0) + 1) of \(all.count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                    arrow("chevron.right", key: .rightArrow, to: step(1), help: "Next image (→)")
+                }
                 Text("\(Int(natural.width)) × \(Int(natural.height))").font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
                 Spacer()
                 Button("Copy") {

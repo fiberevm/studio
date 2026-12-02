@@ -348,7 +348,8 @@ final class NativeChat: ObservableObject {
             // streamed (transcripts reach hundreds of MB); the view keeps only the last 400 entries anyway
             _ = forEachLine(fh, from: 0) { line in
                 guard let o = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                      o["isSidechain"] as? Bool != true, o["isMeta"] as? Bool != true else { return }
+                      o["isSidechain"] as? Bool != true, o["isMeta"] as? Bool != true,
+                      o["isCompactSummary"] as? Bool != true else { return }   // the summary a compaction leaves is for the agent, not a prompt
                 if o["type"] as? String == "permission-mode", let m = o["permissionMode"] as? String { lastMode = m; return }
                 guard let msg = o["message"] as? [String: Any] else { return }
                 switch o["type"] as? String {
