@@ -14,7 +14,7 @@ Studio tells you which session needs you next, so you can keep six agents busy w
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Built with SwiftTerm](https://img.shields.io/badge/terminal-SwiftTerm-555)](https://github.com/migueldeicaza/SwiftTerm)
 
-[Website](https://fiberevm.github.io/studio/) · [Features](#features) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Studio Cloud](#studio-cloud) · [Workers](#workers) · [Studio MCP](#studio-mcp) · [How it works](#how-it-works) · [Contributing](#contributing)
+[Website](https://fiberevm.github.io/studio/) · [Features](#features) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Studio Cloud](#studio-cloud) · [Studio Chat](#studio-chat) · [Workers](#workers) · [Studio MCP](#studio-mcp) · [How it works](#how-it-works) · [Contributing](#contributing)
 
 <img src="docs/screenshot.png" alt="Studio: a Claude session in the native view, a web panel showing Boat's docs, and a terminal, in split panes" width="900">
 
@@ -124,6 +124,17 @@ A network integration is applied to every sandbox you start, before Claude runs 
 
 Sandboxes used to be a local feature (`sandbox_*` tools driving the `boat` and `aws` CLIs from the app). Those are gone: the cloud does it now.
 
+## Studio Chat
+
+One chat room that everyone using Studio is in, as a tab next to your sessions.
+
+- **It's a tab.** **+ → Global Chat** (<kbd>⌃⌘G</kbd>, or *Chat: Open Global Chat* in the command palette) opens one. Open as many as you like, and split or drag them like any other tab; they come back with your layout. The first time you run Studio, one opens by itself on the right.
+- **Anyone can read, signing in lets you talk.** Without an account you see the room and how many people are online. Sign in with a Studio account (the button in the tab, or Settings → Account) and you talk under your first name, lowercased. Your email is never shown; two people with the same name get different colors.
+- **Like a terminal.** One line per message, up to 280 characters, in the theme's monospaced look: `14:02 ada: message`. `*bold*` and `_underline_` are drawn and nothing else is: no links, no images, nothing to click. A message with a link in it isn't sent.
+- **Moderated.** Every message is read by a moderator ([TypeSafe AI](https://typesafe.ai)) on Studio's server before anyone sees it. Harassment, sexual content, spam and private information (keys, addresses, phone numbers) are turned away, and you're told why. If a message can't be checked, it isn't sent.
+- **Online.** The tab's status bar shows how many people have the chat open: signed-in people, plus connections that aren't signed in.
+- **What it sends.** While a chat tab is open, Studio holds a connection to Studio's server, and sends what you type there. Nothing about your sessions, projects or files goes with it. Close the last chat tab and the connection closes.
+
 ## Secrets
 
 Coding agents need credentials, and pasting one into a chat puts it in the transcript (and in everything the transcript is sent to) for good. Studio's secrets keep the value out of the conversation entirely:
@@ -182,8 +193,6 @@ The worker listens on port 7420 and Studio talks to it directly, so the Mac must
 **Download:** grab `Studio-arm64.dmg` (Apple silicon, M1 and later) or `Studio-x86_64.dmg` (Intel) from the [latest release](https://github.com/fiberevm/studio/releases/latest), open it and drag Studio into Applications. Each build holds only its own Mac's code, so it's about half the download of a universal app; each updates itself to the next release's build for the same Mac. Releases up to 0.0.14 have one universal `Studio.dmg` (and before 0.0.5 only `Studio.zip`: unzip it and move Studio to Applications). Release builds are signed with a Developer ID and notarized by Apple.
 
 **Updates:** a downloaded Studio keeps itself up to date. About once a day it checks the latest release, downloads a new version in the background, verifies its signature and installs it when you quit. Once it's downloaded, an **Update to x.y.z** pill appears in the title bar: click it to restart into the new version right away (sessions keep running in tmux), see what's new, or put it off. *Studio → Check for Updates…* checks right away, and Settings → About turns automatic updates off. Releases up to 0.0.6 have no updater: download the latest `Studio.dmg` once. A build from source never updates itself. **Settings → Updates** lists every release with its notes, checks for a new one (Studio → Check for Updates… opens a window with the download's progress and Install Now), and installs any earlier version to go back to (signature checked, sessions keep running; automatic updates turn off so it stays there).
-
-**Global chat:** a kind of tab (+ → Global Chat, <kbd>⌃⌘G</kbd>) with one room that everyone using Studio is in; open as many as you like. One opens by itself, on the right, the first time you run Studio. Anyone can read it; to talk you sign in to a Studio account, and you appear under your first name. A message is one line of plain text, up to 280 characters: `*bold*` and `_underline_` are drawn, and there are no links or images. Every message is read by a moderator ([TypeSafe AI](https://typesafe.ai)) on Studio's server before anyone sees it. While a chat tab is open, Studio holds a connection to Studio's server (that is how the "online" count in the tab's status bar is kept: signed-in people, plus connections that are not signed in); nothing about your sessions or projects is sent. Close the last chat tab and the connection closes.
 
 **Telemetry (opt-in):** Studio sends no usage data unless you turn telemetry on. The welcome window's last page asks, with the switch off; you can change it any time in Settings → Telemetry. If you turn it on, Studio sends anonymous usage events to PostHog: a random install id, the app and macOS versions, when Studio opens, when a session opens (which agent, and whether it is new, resumed, forked or reopened at launch), and how many tokens Studio's sessions sent and received, summed per agent every 5 minutes (`tokens_processed`). Never prompts, code, output, secrets, file, project or branch names, paths, or IP-based location.
 
