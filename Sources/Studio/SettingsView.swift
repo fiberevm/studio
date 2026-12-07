@@ -8,6 +8,7 @@ enum Pref {
     static let defaultAgent = "defaultAgent"                        // Agent raw value, default "claude"
     static let defaultView = "defaultView"                          // "native" or "" (the agent's terminal UI)
     static let autoCloseEmptyPanes = "autoCloseEmptyPanes"          // Bool, default true
+    static let newTabAction = "newTabAction"                        // what ⌘T opens: "" = the default agent, an Agent raw value, "terminal", "browser", "files" or "chat"
 
     static func bool(_ k: String, default d: Bool) -> Bool { UserDefaults.standard.object(forKey: k) as? Bool ?? d }
     static func string(_ k: String) -> String? {
@@ -48,14 +49,15 @@ struct SettingsView: View {
         let a = CommandLine.arguments
         if let i = a.firstIndex(of: "--settings"), i + 1 < a.count,
            let s = Section.allCases.first(where: { $0.rawValue.lowercased() == a[i + 1].lowercased() }) { return s }
-        return .appearance
+        return .general
     }()
 
     enum Section: String, CaseIterable, Identifiable {
-        case appearance = "Appearance", agents = "Agents", workers = "Workers", sessions = "Sessions", worktrees = "Worktrees", secrets = "Secrets", account = "Account", updates = "Updates", telemetry = "Telemetry", about = "About"
+        case general = "General", appearance = "Appearance", agents = "Agents", workers = "Workers", sessions = "Sessions", worktrees = "Worktrees", secrets = "Secrets", account = "Account", updates = "Updates", telemetry = "Telemetry", about = "About"
         var id: String { rawValue }
         var icon: String {
             switch self {
+            case .general: return "gearshape"
             case .appearance: return "paintbrush"
             case .agents: return "terminal"
             case .workers: return "server.rack"
@@ -89,6 +91,7 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         switch section {
+                        case .general: GeneralSettings()
                         case .appearance: AppearanceSettings()
                         case .agents: AgentSettings()
                         case .workers: WorkerSettings()
@@ -245,6 +248,35 @@ struct Group_: View {
     var body: some View {
         Text(title.uppercased()).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
             .padding(.top, 20).padding(.bottom, 2)
+    }
+}
+
+// MARK: - General
+
+private struct GeneralSettings: View {
+    @AppStorage(Pref.newTabAction) private var newTab = ""
+    @AppStorage(Pref.defaultAgent) private var agent = Agent.claude.rawValue
+    @ObservedObject private var checker = AgentChecker.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Group_(title: "New tab")
+            Row(title: "⌘T opens",
+                detail: "What File → New Tab (⌘T) opens. ⌘N always opens a session with the default agent, and + lists everything with its own shortcut.") {
+                Picker("", selection: $newTab) {
+                    Text("Default agent (\((Agent(rawValue: agent) ?? .claude).name))").tag("")
+                    Divider()
+                    ForEach(Agent.allCases) { a in
+                        Text(a.name + (checker.isInstalled(a) ? "" : " (CLI not found)")).tag(a.rawValue)
+                    }
+                    Divider()
+                    ForEach([NewTabKind.terminal, .browser, .files, .chat], id: \.self) { k in
+                        Text(k.title).tag(k.prefValue)
+                    }
+                }
+                .labelsHidden().fixedSize()
+            }
+        }
     }
 }
 

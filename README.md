@@ -225,7 +225,8 @@ open build/Studio.app --args --resume <session-id>        # resume a specific se
 | <kbd>⇧⌘K</kbd> | Quick prompt: message any session (or several) without switching |
 | <kbd>⌘E</kbd> | Fork the current session into a new pane to the right |
 | <kbd>⌘/</kbd> | Toggle native view (Studio renders the session) / terminal view |
-| <kbd>⌘T</kbd> or <kbd>⌘N</kbd> | New tab with a session (Claude Code, Codex or Antigravity, per Settings) in this project |
+| <kbd>⌘N</kbd> | New tab with a session (Claude Code, Codex or Antigravity, per Settings) in this project |
+| <kbd>⌘T</kbd> | New tab: the same session by default, or what Settings → General → ⌘T opens says (an agent, Terminal, Web Browser, Files or Global Chat) |
 | <kbd>⌃⌘1</kbd> / <kbd>⌃⌘2</kbd> / <kbd>⌃⌘3</kbd> | New Claude Code / Codex / Antigravity session, whatever the default |
 | <kbd>⌃`</kbd> | New terminal tab |
 | <kbd>⇧⌘B</kbd> | New web browser tab |

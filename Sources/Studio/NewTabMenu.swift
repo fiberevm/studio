@@ -52,6 +52,23 @@ enum NewTabKind: Hashable {
         return KeyboardShortcut(KeyEquivalent(Character(k)), modifiers: mods)
     }
 
+    /// How Settings → General → ⌘T opens stores this kind.
+    var prefValue: String {
+        switch self {
+        case .agent(let a): return a.rawValue
+        case .terminal: return "terminal"
+        case .browser: return "browser"
+        case .files: return "files"
+        case .chat: return "chat"
+        }
+    }
+    /// What ⌘T opens (Settings → General): the default agent unless something else was picked.
+    static var forNewTab: NewTabKind {
+        let v = Pref.string(Pref.newTabAction)
+        return [NewTabKind.terminal, .browser, .files, .chat].first { $0.prefValue == v }
+            ?? .agent(v.flatMap(Agent.init(rawValue:)) ?? Agent.preferred)
+    }
+
     /// Installed agents (default first), then Terminal, Web Browser, Files and Global Chat.
     @MainActor static var available: [NewTabKind] {
         let check = AgentChecker.shared

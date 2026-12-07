@@ -114,7 +114,7 @@ struct AppCommands: Commands {
             Button("New Session") { project?.newTab() }
                 .keyboardShortcut("n")
                 .disabled(project == nil)
-            Button("New Tab") { project?.newTab() }
+            Button("New Tab") { if let p = project { NewTabKind.forNewTab.open(in: p) } }
                 .keyboardShortcut("t")
                 .disabled(project == nil)
             Button("Fork Session to the Right") { project?.fork() }
