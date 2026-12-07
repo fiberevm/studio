@@ -3,7 +3,7 @@ import Foundation
 // Saving conversations to the Studio account, the part that sends: each conversation's transcript file goes
 // to studio-server (internal/conversations there) as it grows, in pieces of whole lines, so the account's
 // other devices can read it. ConversationSync.swift decides whether anything is sent at all (signed in, the
-// terms agreed to, the switch on) and hands this the files; nothing here knows about the app.
+// server keeps conversations, the switch on) and hands this the files; nothing here knows about the app.
 //
 // The server keeps how far into each file it has (`size`), and a piece must start exactly there. This side
 // remembers the same per file, with the file's identity, in a small JSON file: a transcript that was replaced
@@ -22,7 +22,7 @@ struct ConversationFile: Hashable, Sendable {
 
 /// Why the server won't take anything more for now. None of these is cured by trying again.
 enum ConversationStop: Sendable, Equatable {
-    /// The terms changed, or were never agreed to.
+    /// The server wants the terms agreed to first. It doesn't yet; this is for when it does.
     case termsRequired
     /// This server keeps no conversations.
     case unavailable

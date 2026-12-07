@@ -5,33 +5,33 @@ import SwiftUI
 
 // Saving conversations to the Studio account, so they can be read on the account's other devices.
 //
-// Nothing is sent unless all of these hold: someone is signed in, they have agreed to the current terms (the
-// server keeps that, and refuses anything sent without it), the server says it keeps conversations, and the
-// switch in Settings → Account is on. What is sent is the transcript of each Claude Code and Codex
-// conversation Studio shows (its tabs, and the sidebar's sessions in open projects), as it grows:
-// ConversationUpload.swift does the sending. Antigravity conversations (a database, not lines), sessions on
-// workers and in cloud sandboxes (their transcripts aren't on this Mac) and subagents' side conversations
-// are not sent.
+// Nothing is sent unless all of these hold: someone is signed in, the server says it keeps conversations,
+// and the switch in Settings → Account is on (it is, until turned off). What is sent is the transcript of
+// each Claude Code and Codex conversation Studio shows (its tabs, and the sidebar's sessions in open
+// projects), as it grows: ConversationUpload.swift does the sending. Antigravity conversations (a database,
+// not lines), sessions on workers and in cloud sandboxes (their transcripts aren't on this Mac) and
+// subagents' side conversations are not sent.
+//
+// Agreeing to terms first is not asked for yet. When it is, this is where the question goes: the server
+// already records agreements (GET and POST /v1/terms) and the uploader already stops on its
+// 403 terms_required.
 
 @MainActor
 final class ConversationSync: ObservableObject {
     static let shared = ConversationSync()
 
-    /// The switch in Settings → Account. On unless turned off: agreeing to the terms is the consent.
+    /// The switch in Settings → Account. On unless turned off.
     static let pref = "account.saveConversations"
-    /// "user/version" for each time Studio has asked by itself, so it asks once.
-    private static let askedKey = "account.termsAsked"
 
-    enum Terms: Equatable {
+    enum Server: Equatable {
         /// Not signed in, or the server hasn't been asked yet (or couldn't be reached).
         case unknown
-        /// The server keeps no conversations: there is nothing to agree to.
+        /// It keeps no conversations (or is from before it did).
         case unavailable
-        case required(version: String, url: URL?)
-        case accepted
+        case saves
     }
 
-    @Published private(set) var terms: Terms = .unknown
+    @Published private(set) var server: Server = .unknown
     /// Why conversations aren't being saved right now, when that is a failure (not a choice).
     @Published private(set) var error: String?
     @Published private(set) var busy = false
@@ -41,21 +41,14 @@ final class ConversationSync: ObservableObject {
     private var watches: Set<AnyCancellable> = []
     private let network = NWPathMonitor()
     private var lastOffer: [ConversationFile] = []
-    private var asking = false
-    private var windowWatch: AnyCancellable?
 
     private init() {}
 
     private var enabled: Bool { Pref.bool(Self.pref, default: true) }
 
     func start() {
-        var first = true
         Account.shared.$user.map { $0?.id }.removeDuplicates().receive(on: DispatchQueue.main)
-            .sink { [weak self] id in
-                // the first value is who was already signed in when Studio opened
-                self?.accountChanged(id, signedInNow: !first)
-                first = false
-            }.store(in: &watches)
+            .sink { [weak self] id in self?.accountChanged(id) }.store(in: &watches)
         // the switch, from Settings or `defaults write`
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)
             .map { _ in Pref.bool(Self.pref, default: true) }.removeDuplicates()
@@ -75,123 +68,44 @@ final class ConversationSync: ObservableObject {
         Task { await uploader.offer(files) }
     }
 
-    // MARK: The account and the terms
+    // MARK: The account and the server
 
-    private func accountChanged(_ id: String?, signedInNow: Bool) {
+    private func accountChanged(_ id: String?) {
         user = id
-        terms = .unknown
+        server = .unknown
         error = nil
         apply()
         guard id != nil else { return }
-        Task { await refresh(ask: signedInNow) }
+        Task { await refresh() }
     }
 
     private func networkIsBack() {
-        if user != nil, terms == .unknown { Task { await refresh(ask: false) } }
+        if user != nil, server == .unknown { Task { await refresh() } }
         if let uploader {
             let files = lastOffer
             Task { await uploader.retry(); await uploader.offer(files) }
         }
     }
 
-    /// Ask the server whether this person has agreed to the terms. `ask`: they just signed in, so put the
-    /// question to them now if they haven't; otherwise Studio asks by itself only once per version.
-    func refresh(ask: Bool) async {
+    /// Ask the server whether it keeps conversations.
+    private func refresh() async {
         guard let asked = user else { return }
         do {
             let (status, json) = try await call("GET", "v1/terms")
             guard user == asked else { return }   // signed out, or in as someone else, meanwhile
-            guard status == 200, json["saving"] as? Bool == true, let version = json["version"] as? String else {
-                terms = .unavailable   // a server from before this (404), or one with nowhere to keep them
-                apply()
-                return
-            }
-            if json["accepted"] as? Bool == true {
-                terms = .accepted
-            } else {
-                terms = .required(version: version, url: (json["url"] as? String).flatMap { URL(string: $0) })
-            }
+            // anything else: a server from before this (404), or one with nowhere to keep them
+            server = status == 200 && json["saving"] as? Bool == true ? .saves : .unavailable
             apply()
-            if case .required = terms, enabled {
-                let mark = asked + "/" + version
-                var marks = UserDefaults.standard.stringArray(forKey: Self.askedKey) ?? []
-                if ask || !marks.contains(mark) {
-                    if !marks.contains(mark) { marks.append(mark); UserDefaults.standard.set(marks, forKey: Self.askedKey) }
-                    self.ask()
-                }
-            }
         } catch {
             // not reachable: asked again when the network is back
         }
     }
 
-    /// Put the question: save conversations to the account, under the terms? In Settings → Account it is
-    /// the Review… button; Studio also asks once by itself after a sign-in.
-    func ask() {
-        guard case .required(let version, let url) = terms, !asking else { return }
-        asking = true
-        let alert = NSAlert()
-        alert.messageText = "Save your conversations to your Studio account?"
-        alert.informativeText = """
-            Studio can keep a copy of the Claude Code and Codex conversations you open here in your account, \
-            so you can read them on your other devices. They include everything in the conversation: your \
-            prompts, the answers, the commands that ran and what they printed. They are sent to Studio's \
-            server as they grow and stored encrypted, for your account only.
-
-            You can turn this off, or delete what was saved, in Settings → Account.
-
-            By choosing Agree you accept Studio's Terms.
-            """
-        alert.addButton(withTitle: "Agree")
-        alert.addButton(withTitle: "Not Now")
-        if url != nil { alert.addButton(withTitle: "Read the Terms") }
-        let answered: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-            guard let self else { return }
-            self.asking = false
-            switch response {
-            case .alertFirstButtonReturn: Task { await self.agree(to: version) }
-            case .alertThirdButtonReturn:
-                if let url { NSWorkspace.shared.open(url) }
-                self.ask()   // reading them is not an answer: the question stays
-            default: break
-            }
-        }
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
-            alert.beginSheetModal(for: window, completionHandler: answered)
-        } else {
-            // no window yet (Studio is still opening): ask on the first one, not over an empty screen
-            windowWatch = NotificationCenter.default.publisher(for: NSWindow.didBecomeMainNotification).first()
-                .receive(on: DispatchQueue.main).sink { [weak self] _ in
-                    self?.asking = false
-                    self?.ask()
-                }
-        }
-    }
-
-    private func agree(to version: String) async {
-        busy = true
-        defer { busy = false }
-        do {
-            let (status, json) = try await call("POST", "v1/terms", ["version": version])
-            if status == 200, json["accepted"] as? Bool == true {
-                terms = .accepted
-                error = nil
-                apply()
-            } else if status == 409 {
-                await refresh(ask: true)   // the terms changed while the question was open: ask about the new ones
-            } else {
-                error = (json["message"] as? String) ?? "The Studio server answered \(status)."
-            }
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
     // MARK: Sending
 
-    /// Start or stop sending, to match who is signed in, what they agreed to and the switch.
+    /// Start or stop sending, to match who is signed in, what the server does and the switch.
     private func apply() {
-        let want = user != nil && terms == .accepted && enabled
+        let want = user != nil && server == .saves && enabled
         if !want {
             if let old = uploader { Task { await old.stop() } }
             uploader = nil
@@ -207,12 +121,11 @@ final class ConversationSync: ObservableObject {
         offer(lastOffer)
     }
 
-    /// The server refused: the terms changed since they were agreed to, or it keeps nothing any more.
+    /// The server refused everything: it keeps nothing any more, or wants an agreement Studio doesn't ask for yet.
     private func stopped(_ why: ConversationStop, for who: String) {
         guard user == who else { return }
-        uploader = nil
-        terms = .unknown
-        Task { await refresh(ask: false) }
+        server = .unavailable
+        apply()
     }
 
     /// Delete everything saved for this account on the server, and stop saving (the switch goes off).
@@ -267,16 +180,7 @@ struct ConversationSettings: View {
     private static let what = "Keeps a copy of the Claude Code and Codex conversations you open in Studio in your account, so you can read them on your other devices. Everything in a conversation is saved: prompts, answers, commands and their output."
 
     var body: some View {
-        switch sync.terms {
-        case .unknown, .unavailable:
-            EmptyView()
-        case .required:
-            Group_(title: "Conversations")
-            Row(title: "Save conversations", detail: Self.what + " Nothing is saved until you agree to the Terms.") {
-                Button("Review…") { sync.ask() }.disabled(sync.busy)
-            }
-            failure
-        case .accepted:
+        if sync.server == .saves {
             Group_(title: "Conversations")
             ToggleRow(title: "Save conversations", detail: Self.what, isOn: $enabled) {
                 Button("Delete Saved Conversations…") { confirmingDelete = true }.disabled(sync.busy)
