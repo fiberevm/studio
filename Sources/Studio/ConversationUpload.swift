@@ -16,6 +16,10 @@ struct ConversationFile: Hashable, Sendable {
     let path: String
     var cwd: String
     var title: String
+    /// The model it last ran on and its token counts, as its status bar shows them.
+    var model = ""
+    var tokensIn = 0
+    var tokensOut = 0
 
     var key: String { agent + "/" + id }
 }
@@ -193,6 +197,9 @@ actor ConversationUploader {
             URLQueryItem(name: "title", value: String(f.title.prefix(200))),
             URLQueryItem(name: "cwd", value: f.cwd),
             URLQueryItem(name: "device", value: device),
+            URLQueryItem(name: "model", value: f.model),
+            URLQueryItem(name: "tokens_in", value: String(f.tokensIn)),
+            URLQueryItem(name: "tokens_out", value: String(f.tokensOut)),
         ])
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await http.upload(for: req, from: Self.deflate(piece.text))
