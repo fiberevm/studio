@@ -196,6 +196,8 @@ The worker listens on port 7420 and Studio talks to it directly, so the Mac must
 
 **Telemetry (opt-in):** Studio sends no usage data unless you turn telemetry on. The welcome window's last page asks, with the switch off; you can change it any time in Settings → Telemetry. If you turn it on, Studio sends anonymous usage events to PostHog: a random install id, the app and macOS versions, when Studio opens, when a session opens (which agent, and whether it is new, resumed, forked or reopened at launch), and how many tokens Studio's sessions sent and received, summed per agent every 5 minutes (`tokens_processed`). Never prompts, code, output, secrets, file, project or branch names, paths, or IP-based location.
 
+**Saved conversations (only if you agree):** when you are signed in to a Studio account and have agreed to Studio's Terms, Studio keeps a copy of the Claude Code and Codex conversations you open in it in your account, so you can read them on your other devices. Studio asks once after you sign in; **nothing is saved before you agree**, and the server refuses anything sent without that agreement. What is saved is the whole conversation (your prompts, the answers, the commands that ran and their output), sent as it grows, encrypted on Studio's server and kept for your account only, not for a team you are in. Settings → Account has the switch to stop saving and **Delete Saved Conversations…** to remove every copy. Not saved: Antigravity conversations, sessions on workers and in cloud sandboxes, subagents' side conversations, and any single transcript line over 12 MB (a pasted image, say). Signed out, nothing leaves your Mac.
+
 **Build from source** — requirements: **macOS 14+**, **Xcode 16+ / Swift 6 toolchain**, and [Claude Code](https://docs.claude.com/en/docs/claude-code) (or [Codex](https://github.com/openai/codex), or Antigravity's `agy`) installed and logged in. Recommended: [tmux](https://github.com/tmux/tmux) (`brew install tmux`) so sessions survive Studio restarts. Optional: the [`gh` CLI](https://cli.github.com) for PR detection, and the [`boat` CLI](https://boat.dev) for sandboxes.
 
 ```bash
@@ -313,6 +315,8 @@ Sources/Studio/          the app
   BackgroundTasks.swift    the shells and servers each agent has running (process table, listening ports) and their status-bar chips
   Secrets.swift            secrets: the store (keychain), scrubbing command output, the request panel, Settings → Secrets
   Account.swift            the Studio account: browser sign-in (WorkOS, through studio-server), its tokens, Settings → Account (and the link to the Studio Cloud dashboard)
+  ConversationSync.swift   saving conversations to the account: the terms question, the Settings → Account switch, when anything is sent at all
+  ConversationUpload.swift …and the sending: each transcript to studio-server as it grows, in pieces of whole lines
   UpdatesSettings.swift    Settings → Updates: releases and their notes, installing another version
   GlobalChat.swift         the global chat: its connection to studio-server (/v1/chat), *bold* and _underline_, the chat tab
   Telemetry.swift          anonymous usage events (opt-in: welcome window or Settings → Telemetry)

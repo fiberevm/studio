@@ -158,7 +158,11 @@ final class SessionStore: ObservableObject {
                 dict[id] = a.record
                 if let m = a.model { var t = TranscriptStats(); t.model = m; st[id] = t }   // no token counts on disk
             }
+            // what gets saved to the account, when that is on: the Claude and Codex conversations Studio shows
+            let shown = dict.values.filter { ($0.agent == .claude && statIds.contains($0.id)) || $0.agent == .codex }
+                .map { ConversationFile(agent: $0.agent.rawValue, id: $0.id, path: $0.transcriptPath, cwd: $0.cwd, title: $0.title ?? $0.firstPrompt ?? "") }
             DispatchQueue.main.async {
+                ConversationSync.shared.offer(shown)
                 if self.agy != ag { self.agy = ag }
                 for (tab, id) in found { self.terminals.first { $0.id == tab && $0.sessionId == nil }?.sessionId = id }
                 if !found.isEmpty { self.persistTerminals() }

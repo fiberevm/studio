@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { _ = Updater.shared }   // starts the background update check (release builds)
         Telemetry.capture("app_opened")
         MainActor.assumeIsolated { TokenMeter.shared.start() }
+        MainActor.assumeIsolated { ConversationSync.shared.start() }   // saves conversations to the account, once agreed to
         MainActor.assumeIsolated { SelectionComments.shared.start()
                 CloudSessions.shared.start() }   // Comment… on selected text in the native view
     }

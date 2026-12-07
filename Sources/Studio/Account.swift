@@ -420,6 +420,7 @@ struct AccountSettings: View {
                 Text(error).font(.system(size: 12)).foregroundStyle(TUIColor.error)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 10)
             }
+            if account.user != nil { ConversationSettings() }
             Group_(title: "Cloud")
             Row(title: "Sandboxes",
                 detail: "Cloud machines with Claude Code running in them, in your own E2B, Daytona or Boat account. Providers, network and usage are set up in the dashboard. In a session, type /cloud to send it to one.") {
