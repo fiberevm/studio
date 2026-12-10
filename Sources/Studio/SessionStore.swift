@@ -812,7 +812,12 @@ final class NotificationHandler: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        if let sid = info["sid"] as? String, let cwd = info["cwd"] as? String {
+        if let channel = info["chat"] as? String {
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                MainActor.assumeIsolated { StudioControl.shared.revealChat(channel) }
+            }
+        } else if let sid = info["sid"] as? String, let cwd = info["cwd"] as? String {
             DispatchQueue.main.async {
                 NSApp.activate(ignoringOtherApps: true)
                 MainActor.assumeIsolated { self.store?.reveal(sessionId: sid, cwd: cwd) }

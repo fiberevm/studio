@@ -905,7 +905,7 @@ struct TabButton: View {
     private var tabStatus: SessionStatus { item?.status ?? (terminal.running ? .starting : .exited) }
 
     private var tabTitle: String {
-        let t = terminal.isChat ? "Global Chat" : terminal.isFile ? ((terminal.filePath ?? "Files") as NSString).lastPathComponent
+        let t = terminal.isChat ? "#" + terminal.chatChannel : terminal.isFile ? ((terminal.filePath ?? "Files") as NSString).lastPathComponent
             : terminal.isWeb ? (terminal.webTitle.isEmpty ? (terminal.url?.host ?? "New tab") : terminal.webTitle)
             : terminal.isShell ? shellTitle : (terminal.isAgent && !terminal.isClaude) ? agentTitle : (item?.title ?? "New session")
         return t.count > 28 ? String(t.prefix(27)) + "…" : t
@@ -928,7 +928,7 @@ struct TabButton: View {
             if terminal.isFile {
                 FileTabIcon(terminal: terminal)
             } else if terminal.isChat {
-                Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 10)).foregroundStyle(.secondary).frame(width: 12)
+                ChatTabIcon()
             } else if terminal.isWeb {
                 Image(systemName: "globe").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 12)
             } else if terminal.isCodex || terminal.isAgy {

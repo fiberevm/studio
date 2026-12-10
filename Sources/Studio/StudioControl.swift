@@ -141,6 +141,25 @@ final class StudioControl {
     }
     private var models: [ProjectModel] { windows.values.compactMap(\.model) }
 
+    /// A chat notification clicked: a chat tab showing that channel, in front. The window in front's own chat
+    /// tab if it has one, else another window's, else a new chat tab in the window in front.
+    func revealChat(_ channel: String) {
+        func chatTab(_ m: ProjectModel) -> (TerminalSession, GroupNode)? {
+            for g in m.groups { if let t = m.tabs(in: g).first(where: \.isChat) { return (t, g) } }
+            return nil
+        }
+        let ordered = ([frontProject, lastActive].compactMap { $0 } + models)
+        if let m = ordered.first(where: { chatTab($0) != nil }), let (t, g) = chatTab(m) {
+            m.show(channel, in: t)
+            m.select(t, in: g)
+            openWindow?(m.folder)
+        } else if let m = ordered.first {
+            m.openChat()
+            if let (t, _) = chatTab(m) { m.show(channel, in: t) }
+            openWindow?(m.folder)
+        }
+    }
+
     /// The project window that has this tab open (every window can look up every session, so "knows the tab" is
     /// not enough: the tab must be in one of its panes).
     func window(showing tab: UUID) -> ProjectModel? { models.first { $0.group(containing: tab) != nil } }

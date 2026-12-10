@@ -1,13 +1,20 @@
 import AppKit
 import Combine
 import SwiftUI
+import UserNotifications
 
-// The global chat: one room that everyone using Studio is in. It is a kind of tab (+ → Global Chat, ⌃⌘G),
-// and any number can be open. Anyone can read it; saying something needs a Studio account. A message is one line of plain text:
+// The global chat: one room that everyone using Studio is in, split into a few channels the server names
+// (#general, #help…). It is a kind of tab (+ → Global Chat, ⌃⌘G), any number can be open, and each shows
+// one channel. Anyone can read it; saying something needs a Studio account. A message is one line of plain text:
 // *bold* and _underline_ are drawn, nothing else is (no links, no images). studio-server's internal/chat is
 // the other end, and has every line read by a moderator before the room sees it.
 //
 // Studio is connected to the room only while a chat tab is open in some window.
+//
+// What you haven't read: a channel is read up to its newest line while a chat tab shows it in the window in
+// front. Lines others said since then are unread: a red dot on every chat tab and beside the channel's name,
+// and, while Studio isn't the app in front, a notification (Settings → Appearance → Chat notifications).
+// How far each channel was read is kept across launches.
 
 @MainActor
 final class GlobalChat: ObservableObject {
@@ -15,10 +22,21 @@ final class GlobalChat: ObservableObject {
 
     /// Set once Studio has opened a chat tab by itself, the first time it ran with the chat in it.
     static let introducedKey = "chat.introduced"
+    /// Settings → Appearance → Chat notifications: "" (every line), "mentions" (lines that name you) or "off".
+    static let notifyKey = "chat.notify"
+    /// Channel → the id of the newest line read in it.
+    static let readKey = "chat.read"
     static let maxLength = 280
+    static let general = "general"
+
+    struct Channel: Identifiable, Equatable {
+        let id: String
+        let topic: String
+    }
 
     struct Line: Identifiable, Equatable {
         let id: Int64
+        let channel: String
         let name: String
         /// Tells two people with the same name apart: it picks the name's color.
         let tag: String
@@ -28,13 +46,32 @@ final class GlobalChat: ObservableObject {
 
     enum Status { case connecting, connected, offline }
 
+    /// Every channel's lines, oldest first.
     @Published private(set) var lines: [Line] = []
+    /// A server from before channels has only #general.
+    @Published private(set) var channels: [Channel] = [Channel(id: general, topic: "")]
+    /// Channel → how many lines others said there that you haven't seen.
+    @Published private(set) var unread: [String: Int] = [:]
     @Published private(set) var status: Status = .connecting
     /// Everyone with the chat open, and how many of them are signed in.
     @Published private(set) var online = 0
     @Published private(set) var members = 0
     /// The name the server has us talk under; empty for a guest.
     @Published private(set) var name = ""
+    /// Our tag (see Line.tag), so our own lines are never unread; empty for a guest.
+    private var tag = ""
+
+    var totalUnread: Int { unread.values.reduce(0, +) }
+
+    func lines(in channel: String) -> [Line] { lines.filter { $0.channel == channel } }
+    func channel(_ id: String) -> Channel? { channels.first { $0.id == id } }
+
+    /// Chat tab → the channel it shows, for each one on screen in the window in front.
+    private var looking: [UUID: String] = [:]
+    private var read: [String: Int64] = UserDefaults.standard.dictionary(forKey: readKey)?
+        .compactMapValues { ($0 as? NSNumber)?.int64Value } ?? [:]
+    /// Notification ids delivered for each channel, taken back once the channel is read.
+    private var notified: [String: [String]] = [:]
 
     private var viewers = 0
     private var run: Task<Void, Never>?
@@ -66,12 +103,18 @@ final class GlobalChat: ObservableObject {
         if viewers == 0 { stop() }
     }
 
-    /// Says a line. Returns nil once the room has it, or why it wasn't sent.
-    func send(_ text: String) async -> String? {
+    /// A chat tab is on screen in the window in front showing `channel`, or (nil) no longer is.
+    func looking(_ tab: UUID, at channel: String?) {
+        looking[tab] = channel
+        if let channel { markRead(channel) }
+    }
+
+    /// Says a line in a channel. Returns nil once the room has it, or why it wasn't sent.
+    func send(_ text: String, in channel: String) async -> String? {
         guard let socket, status == .connected else { return "Not connected to the chat." }
         let ref = nextRef
         nextRef += 1
-        guard let data = try? JSONSerialization.data(withJSONObject: ["type": "say", "ref": ref, "text": text]),
+        guard let data = try? JSONSerialization.data(withJSONObject: ["type": "say", "ref": ref, "channel": channel, "text": text]),
               let frame = String(data: data, encoding: .utf8) else { return "Couldn't send that." }
         return await withCheckedContinuation { cont in
             waiting[ref] = cont
@@ -119,6 +162,7 @@ final class GlobalChat: ObservableObject {
     private static var url: URL {
         var c = URLComponents(url: Account.serverURL.appendingPathComponent("v1/chat"), resolvingAgainstBaseURL: false)!
         c.scheme = c.scheme == "http" ? "ws" : "wss"
+        c.queryItems = [URLQueryItem(name: "channels", value: "1")]   // every channel's lines, not only #general's
         return c.url!
     }
 
@@ -160,12 +204,20 @@ final class GlobalChat: ObservableObject {
                 joined = true
                 status = .connected
                 name = frame["name"] as? String ?? ""
+                tag = frame["tag"] as? String ?? ""
                 count(frame)
+                let list = (frame["channels"] as? [[String: Any]] ?? []).compactMap { c -> Channel? in
+                    guard let id = c["id"] as? String else { return nil }
+                    return Channel(id: id, topic: c["topic"] as? String ?? "")
+                }
+                channels = list.isEmpty ? [Channel(id: Self.general, topic: "")] : list
                 lines = (frame["messages"] as? [[String: Any]] ?? []).compactMap(Self.line)
+                countUnread()
             case "msg":
                 guard let l = Self.line(frame), !lines.contains(where: { $0.id == l.id }) else { break }
                 lines.append(l)
-                if lines.count > 500 { lines.removeFirst(lines.count - 500) }
+                if lines.count > 2000 { lines.removeFirst(lines.count - 2000) }
+                arrived(l)
             case "online":
                 count(frame)
             case "ok":
@@ -177,6 +229,72 @@ final class GlobalChat: ObservableObject {
             }
         }
         return joined
+    }
+
+    // MARK: Unread
+
+    private func mine(_ l: Line) -> Bool { !tag.isEmpty && l.tag == tag }
+
+    /// Everything in `channel` so far has been seen.
+    private func markRead(_ channel: String) {
+        if let last = lines.last(where: { $0.channel == channel })?.id, last > read[channel] ?? 0 {
+            read[channel] = last
+            UserDefaults.standard.set(read.mapValues { NSNumber(value: $0) }, forKey: Self.readKey)
+        }
+        if unread[channel] != nil { unread[channel] = nil }
+        // what a notification said about this channel has now been seen here
+        if let ids = notified.removeValue(forKey: channel), SessionStore.canNotify {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
+        }
+    }
+
+    /// On joining: lines others said past where each channel was read. A channel never read before (the
+    /// first time Studio joins, or a channel that is new) starts read up to now, not with its whole history.
+    private func countUnread() {
+        var counts: [String: Int] = [:]
+        for c in channels {
+            guard let mark = read[c.id] else {
+                read[c.id] = lines.last(where: { $0.channel == c.id })?.id ?? 0
+                UserDefaults.standard.set(read.mapValues { NSNumber(value: $0) }, forKey: Self.readKey)
+                continue
+            }
+            let n = lines.filter { $0.channel == c.id && $0.id > mark && !mine($0) }.count
+            if n > 0 { counts[c.id] = n }
+        }
+        unread = counts
+        for c in Set(looking.values) { markRead(c) }
+    }
+
+    /// A line arrived while connected.
+    private func arrived(_ l: Line) {
+        if mine(l) || looking.values.contains(l.channel) { markRead(l.channel); return }
+        unread[l.channel, default: 0] += 1
+        notify(l)
+    }
+
+    /// A line that names you: "@ada" or "ada" as a word.
+    func mentions(_ l: Line) -> Bool {
+        guard !name.isEmpty, !mine(l) else { return false }
+        return l.text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0 == Substring(name) }
+    }
+
+    /// Only while you're in another app: inside Studio the tab's red dot already says it.
+    private func notify(_ l: Line) {
+        guard SessionStore.canNotify, !NSApp.isActive else { return }
+        switch UserDefaults.standard.string(forKey: Self.notifyKey) ?? "" {
+        case "off": return
+        case "mentions": if !mentions(l) { return }
+        default: break
+        }
+        let content = UNMutableNotificationContent()
+        content.title = "\(l.name) in #\(l.channel)"
+        content.body = ChatMarkup.runs(l.text).map(\.text).joined()
+        content.sound = .default
+        content.threadIdentifier = "chat." + l.channel
+        content.userInfo = ["chat": l.channel]
+        let id = "chat.\(l.id)"
+        notified[l.channel, default: []].append(id)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
     private func count(_ frame: [String: Any]) {
@@ -198,7 +316,7 @@ final class GlobalChat: ObservableObject {
 
     private static func line(_ m: [String: Any]) -> Line? {
         guard let id = (m["id"] as? NSNumber)?.int64Value, let name = m["name"] as? String, let text = m["text"] as? String else { return nil }
-        return Line(id: id, name: name, tag: m["tag"] as? String ?? "", text: text,
+        return Line(id: id, channel: m["channel"] as? String ?? general, name: name, tag: m["tag"] as? String ?? "", text: text,
                     at: (m["at"] as? String).flatMap { stamp.date(from: $0) } ?? Date())
     }
 }
@@ -274,18 +392,30 @@ struct ChatPane: View {
     @State private var notice: String?
     @State private var sending = false
     @FocusState private var typing: Bool
+    /// Whether this tab's window is the one in front (and Studio the app in front).
+    @Environment(\.controlActiveState) private var windowState
 
     private var size: CGFloat { model.store.fontSize }
     private var mono: Font { .system(size: size, design: .monospaced) }
+    private var channel: String { tab.chatChannel }
 
     var body: some View {
+        let lines = chat.lines(in: channel)
         VStack(spacing: 0) {
+            channelBar
+            Hairline()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
                         system("this is the global chat: everyone using Studio is in this room")
+                        if let topic = chat.channel(channel)?.topic, !topic.isEmpty {
+                            system("#\(channel): \(topic)")
+                        }
                         system("one line per message. *bold* and _underline_ work; links don't")
-                        ForEach(chat.lines) { line in
+                        ForEach(Array(lines.enumerated()), id: \.element.id) { i, line in
+                            if i == 0 || !Calendar.current.isDate(line.at, inSameDayAs: lines[i - 1].at) {
+                                DayDivider(day: line.at, size: size)
+                            }
                             row(line).id(line.id)
                         }
                         SwiftUI.Color.clear.frame(height: 1).id("end")
@@ -295,7 +425,8 @@ struct ChatPane: View {
                     .textSelection(.enabled)
                 }
                 .defaultScrollAnchor(.bottom)
-                .onChange(of: chat.lines.last?.id) { proxy.scrollTo("end", anchor: .bottom) }
+                .onChange(of: lines.last?.id) { proxy.scrollTo("end", anchor: .bottom) }
+                .onChange(of: channel) { proxy.scrollTo("end", anchor: .bottom) }
             }
             if let notice {
                 Text(verbatim: "! " + notice).font(mono).foregroundStyle(TUIColor.error)
@@ -307,8 +438,33 @@ struct ChatPane: View {
             if account.user == nil { guest } else { prompt }
         }
         .background(SwiftUI.Color(nsColor: Theme.background))
-        .onAppear { focus() }
+        .onAppear { focus(); look() }
+        .onDisappear { chat.looking(tab.id, at: nil) }
+        .onChange(of: windowState) { look() }
+        .onChange(of: channel) { look(); focus() }
         .onChange(of: model.selectedTerminal?.id) { focus() }
+    }
+
+    /// Tells the room what is on screen: this tab only exists while it is the one selected in its pane, so it
+    /// is being looked at whenever its window is the key window of the app in front.
+    private func look() {
+        chat.looking(tab.id, at: windowState == .key ? channel : nil)
+    }
+
+    /// The channels across the top: the one this tab shows, and a red dot on any with lines you haven't seen.
+    private var channelBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                ForEach(chat.channels) { c in
+                    ChannelButton(channel: c, selected: c.id == channel, unread: chat.unread[c.id] ?? 0) {
+                        model.show(c.id, in: tab)
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+        .frame(height: 28)
+        .background(SwiftUI.Color(nsColor: Theme.chrome))
     }
 
     /// The cursor goes to the input when this tab is the one in front.
@@ -323,7 +479,7 @@ struct ChatPane: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    // "14:02 ada: the message"
+    // "14:02 ada: the message"; a line that names you is marked down its left edge
     private func row(_ line: GlobalChat.Line) -> some View {
         (Text(verbatim: Self.clock.string(from: line.at) + " ").foregroundColor(TUIColor.dim)
             + Text(verbatim: line.name).foregroundColor(color(for: line.tag)).font(.system(size: size, weight: .semibold, design: .monospaced))
@@ -331,6 +487,11 @@ struct ChatPane: View {
             + ChatMarkup.text(line.text, size: size).foregroundColor(TUIColor.fg))
             .font(mono)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 6)
+            .overlay(alignment: .leading) {
+                if chat.mentions(line) { SwiftUI.Color(nsColor: Theme.accent).frame(width: 2) }
+            }
+            .padding(.leading, -6)
             .help(line.at.formatted(date: .abbreviated, time: .shortened))
     }
 
@@ -374,7 +535,7 @@ struct ChatPane: View {
     private var prompt: some View {
         HStack(spacing: 6) {
             Text(verbatim: (chat.name.isEmpty ? "you" : chat.name) + ">").font(mono).foregroundStyle(TUIColor.success)
-            TextField("", text: $draft, prompt: Text("say something").foregroundColor(TUIColor.dim.opacity(0.7)))
+            TextField("", text: $draft, prompt: Text("say something in #\(channel)").foregroundColor(TUIColor.dim.opacity(0.7)))
                 .textFieldStyle(.plain).font(mono).foregroundStyle(TUIColor.fg)
                 .focused($typing)
                 .disabled(sending)
@@ -402,11 +563,86 @@ struct ChatPane: View {
         sending = true
         notice = nil
         Task { @MainActor in
-            let reason = await chat.send(text)
+            let reason = await chat.send(text, in: channel)
             sending = false
             if let reason { notice = reason } else { draft = "" }
             typing = true
         }
+    }
+}
+
+/// One channel in a chat tab's channel bar.
+private struct ChannelButton: View {
+    let channel: GlobalChat.Channel
+    let selected: Bool
+    let unread: Int
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(verbatim: "#" + channel.id)
+                    .font(.system(size: 11.5, weight: selected || unread > 0 ? .semibold : .regular))
+                    .foregroundStyle(selected ? .primary : unread > 0 ? .primary : .secondary)
+                if unread > 0 && !selected {
+                    Circle().fill(NeedsYouDot.red).frame(width: 6, height: 6)
+                }
+            }
+            .padding(.horizontal, 8).frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 5).fill(
+                selected ? SwiftUI.Color.primary.opacity(0.1) : hovering ? SwiftUI.Color.primary.opacity(0.05) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(channel.topic.isEmpty ? "#" + channel.id
+              : unread > 0 ? "\(channel.topic)\n\(unread) new" : channel.topic)
+    }
+}
+
+/// Where one day's lines start: "── Today ──", "── Yesterday ──", "── Monday ──", "── Tue, Nov 24 ──".
+private struct DayDivider: View {
+    let day: Date
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(TUIColor.dim.opacity(0.35)).frame(height: 1)
+            Text(verbatim: Self.label(day)).font(.system(size: size - 1, design: .monospaced)).foregroundStyle(TUIColor.dim)
+                .fixedSize()
+            Rectangle().fill(TUIColor.dim.opacity(0.35)).frame(height: 1)
+        }
+        .padding(.vertical, 6)
+    }
+
+    static func label(_ d: Date, now: Date = Date()) -> String {
+        let cal = Calendar.current
+        if cal.isDate(d, inSameDayAs: now) { return "Today" }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(d, inSameDayAs: y) { return "Yesterday" }
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: now)).day ?? 99
+        if days < 7 { return d.formatted(.dateTime.weekday(.wide)) }
+        if cal.isDate(d, equalTo: now, toGranularity: .year) { return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
+        return d.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+}
+
+/// A chat tab's icon: the bubbles, with a red dot while there are lines you haven't seen in any channel.
+struct ChatTabIcon: View {
+    @ObservedObject private var chat = GlobalChat.shared
+
+    var body: some View {
+        Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 10)).foregroundStyle(.secondary).frame(width: 12)
+            .overlay(alignment: .topTrailing) {
+                if chat.totalUnread > 0 {
+                    Circle().fill(NeedsYouDot.red).frame(width: 7, height: 7)
+                        .overlay(Circle().stroke(SwiftUI.Color(nsColor: Theme.chrome), lineWidth: 1.5))
+                        .offset(x: 3, y: -3)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: chat.totalUnread > 0)
+            .help(chat.totalUnread > 0 ? "\(chat.totalUnread) new in " + chat.unread.keys.sorted().map { "#" + $0 }.joined(separator: ", ") : "")
     }
 }
 

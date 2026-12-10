@@ -287,6 +287,7 @@ private struct AppearanceSettings: View {
     @AppStorage("sidebarVisible.v2") private var sidebar = false
     @AppStorage(MenuBarStatus.pref) private var menuBar = true
     @AppStorage(Pref.defaultView) private var defaultView = ""
+    @AppStorage(GlobalChat.notifyKey) private var chatNotify = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -315,6 +316,16 @@ private struct AppearanceSettings: View {
             Group_(title: "Layout")
             ToggleRow(title: "Show session sidebar",
                 detail: "A list of the project's sessions on the left: who's waiting for you, and what's busy. Applies to every window; ⌘B toggles it in one window.", isOn: $sidebar)
+            Group_(title: "Global chat")
+            Row(title: "Chat notifications",
+                detail: "While Studio isn't the app in front and a chat tab is open, new lines in a channel you aren't looking at show as a notification. Inside Studio, a red dot on the chat tab says there's something new.") {
+                Picker("", selection: $chatNotify) {
+                    Text("Every message").tag("")
+                    Text("Only when I'm mentioned").tag("mentions")
+                    Text("Off").tag("off")
+                }
+                .labelsHidden().fixedSize()
+            }
             Group_(title: "Menu bar")
             ToggleRow(title: "Show sessions in the menu bar",
                 detail: "How many sessions are working and how many are waiting for you (a question, a permission, or finished work you haven't seen). Click it to open one.", isOn: $menuBar)

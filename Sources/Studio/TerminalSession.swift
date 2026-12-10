@@ -56,6 +56,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     var isWeb: Bool { kind == .web }
     /// The global chat (GlobalChat.swift): the room everyone using Studio is in. No process.
     var isChat: Bool { kind == .chat }
+    /// The channel a chat tab shows (its channel bar picks it).
+    @Published var chatChannel = "general"
     /// A file open in the editor (from ⌘K); no process.
     var isFile: Bool { kind == .file }
     var filePath: String?

@@ -263,6 +263,13 @@ final class ProjectModel: ObservableObject {
     /// A new global chat tab (+ → Global Chat, ⌃⌘G).
     func openChat() { select(store.newChat(cwd: folder)) }
 
+    /// A chat tab switches channel (its channel bar). The layout keeps which channel each chat tab shows.
+    func show(_ channel: String, in t: TerminalSession) {
+        guard t.isChat, t.chatChannel != channel else { return }
+        t.chatChannel = channel
+        changed()
+    }
+
     /// The first time Studio runs with the chat in it, a chat tab opens on the right of what is there.
     func introduceChat() {
         guard !UserDefaults.standard.bool(forKey: GlobalChat.introducedKey) else { return }
@@ -681,7 +688,7 @@ final class ProjectModel: ObservableObject {
                 func token(_ t: TerminalSession?) -> String? {
                     guard let t else { return nil }
                     if t.isWeb { return "web:" + (t.url?.absoluteString ?? "about:blank") }
-                    if t.isChat { return "chat:" }
+                    if t.isChat { return "chat:" + t.chatChannel }
                     if t.isFile { return t.filePath.map { "file:" + $0 } ?? "files:" + (t.explorerRoot ?? "") }
                     if t.isWorker, let r = t.remote { return "worker:\(r.worker)|\(r.session)|\(t.cwd)" }
                     if t.isCloud, let s = t.sandbox { return "cloud:\(s.id)|\(s.name)|\(t.cwd)" }
@@ -738,6 +745,8 @@ final class ProjectModel: ObservableObject {
                         t = store.newWeb(URL(string: String(sid.dropFirst(4))), cwd: folder)
                     } else if sid.hasPrefix("chat:") {
                         t = store.newChat(cwd: folder)
+                        let channel = String(sid.dropFirst(5))
+                        if !channel.isEmpty { t?.chatChannel = channel }
                     } else if sid.hasPrefix("files:") {
                         t = store.newFiles(cwd: folder)
                         let root = String(sid.dropFirst(6))
