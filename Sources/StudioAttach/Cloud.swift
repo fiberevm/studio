@@ -1,4 +1,6 @@
-// studio-attach --cloud <server url> <sandbox id>: a Studio tab's terminal on a cloud sandbox's Claude.
+// studio-attach --cloud <server url> <sandbox id> [shell]: a Studio tab's terminal on a cloud sandbox's
+// Claude, or with `shell` on a shell of its own in the sandbox (⌃` from a cloud tab). A shell that is
+// reconnected is a new one: the sandbox ends a shell when its stream closes.
 //
 // Like the worker mode, it passes the terminal through raw and reconnects on its own. The other end is
 // Studio's server, which relays to the agent in the sandbox in frames: [type: u8][channel: u32 BE][payload],
@@ -53,7 +55,7 @@ private func studioToken() -> String? {
 }
 
 private final class CloudLink: NSObject, URLSessionWebSocketDelegate {
-    private let server: URL, sandbox: String
+    private let server: URL, sandbox: String, mode: String
     private var urlSession: URLSession!
     private let lock = NSLock()
     private var task: URLSessionWebSocketTask?
@@ -65,8 +67,8 @@ private final class CloudLink: NSObject, URLSessionWebSocketDelegate {
     private var said = ""
     private var pinger: DispatchSourceTimer?
 
-    init(server: URL, sandbox: String) {
-        self.server = server; self.sandbox = sandbox
+    init(server: URL, sandbox: String, shell: Bool) {
+        self.server = server; self.sandbox = sandbox; self.mode = shell ? "shell" : "main"
         super.init()
         urlSession = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
     }
@@ -125,7 +127,7 @@ private final class CloudLink: NSObject, URLSessionWebSocketDelegate {
         t?.send(.data(d)) { _ in }
     }
 
-    /// Opens the terminal on the sandbox's Claude, at this tab's size.
+    /// Opens the terminal on the sandbox's Claude (or a new shell there), at this tab's size.
     private func openTerminal() {
         lock.lock()
         guard channel == 0 else { lock.unlock(); return }
@@ -133,7 +135,7 @@ private final class CloudLink: NSObject, URLSessionWebSocketDelegate {
         let ch = channel
         lock.unlock()
         let (c, r) = size()
-        send(Frame.json(Frame.ptyOpen, ch, ["mode": "main", "cols": c, "rows": r, "term": "xterm-256color", "colorterm": "truecolor"]))
+        send(Frame.json(Frame.ptyOpen, ch, ["mode": mode, "cols": c, "rows": r, "term": "xterm-256color", "colorterm": "truecolor"]))
     }
 
     func keys(_ d: Data) {
@@ -199,6 +201,8 @@ private final class CloudLink: NSObject, URLSessionWebSocketDelegate {
         case Frame.ptyData: FileHandle.standardOutput.write(Data(payload))
         case Frame.error: say(object()["message"] as? String ?? "The sandbox reported an error.")
         case Frame.close:
+            // a shell that ended (`exit`) ends the tab, like a shell on this Mac; a new one would be a stranger
+            if mode == "shell" { exit(0) }
             // the stream ended (the agent went away, or the session did): a later status opens it again
             lock.lock(); channel = 0; lock.unlock()
         default: break
@@ -217,7 +221,7 @@ private final class CloudLink: NSObject, URLSessionWebSocketDelegate {
     }
 }
 
-func runCloud(server: URL, sandbox: String) -> Never {
+func runCloud(server: URL, sandbox: String, shell: Bool) -> Never {
     // raw mode: every key goes to the sandbox as typed
     var saved = termios()
     tcgetattr(STDIN_FILENO, &saved)
@@ -227,7 +231,7 @@ func runCloud(server: URL, sandbox: String) -> Never {
     cloudSavedTermios = saved
     atexit { var t = cloudSavedTermios; tcsetattr(STDIN_FILENO, TCSANOW, &t) }
 
-    let link = CloudLink(server: server, sandbox: sandbox)
+    let link = CloudLink(server: server, sandbox: sandbox, shell: shell)
     link.connect()
 
     signal(SIGWINCH, SIG_IGN)

@@ -918,6 +918,7 @@ struct TabButton: View {
     private var shellTitle: String {
         let t = terminal.terminalTitle.trimmingCharacters(in: .whitespaces)
         if !t.isEmpty { return t }
+        if let s = terminal.sandbox { return "bash — \(s.name)" }   // a shell in a cloud sandbox
         let sh = ((ProcessInfo.processInfo.environment["SHELL"] ?? "zsh") as NSString).lastPathComponent
         return "\(sh) — \(projectName(for: terminal.cwd))"
     }

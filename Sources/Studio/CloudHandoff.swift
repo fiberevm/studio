@@ -170,6 +170,9 @@ final class CloudHandoff: ObservableObject {
                 throw error
             }
             await conn.close()
+            // the saved copy of the conversation (Settings → Account) is marked as in this sandbox, so the
+            // dashboard lists it as Cloud; one that isn't saved (saving off, not sent yet) is a 404, left at that
+            _ = try? await CloudAPI.call("PUT", "v1/conversations/claude/\(sessionId)/sandbox", ["sandbox": s.id])
             return s
         }
         work = task

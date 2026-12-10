@@ -704,8 +704,15 @@ final class SessionStore: ObservableObject {
 
     /// A tab on a cloud sandbox's Claude: the one already open for it, else a new one.
     func newCloudTab(sandbox: String, name: String, cwd: String) -> TerminalSession {
-        if let t = terminals.first(where: { $0.sandbox?.id == sandbox }) { return t }
+        if let t = terminals.first(where: { $0.isCloud && $0.sandbox?.id == sandbox }) { return t }
         let t = TerminalSession(cwd: cwd, claudeArgs: [], sessionId: nil, fontSize: fontSize, kind: .cloud, sandbox: (sandbox, name))
+        add(t)
+        return t
+    }
+
+    /// A shell in a cloud sandbox (⌃` from its tab): a new one each time, like a terminal on this Mac.
+    func newCloudShell(sandbox: String, name: String, cwd: String) -> TerminalSession {
+        let t = TerminalSession(cwd: cwd, claudeArgs: [], sessionId: nil, fontSize: fontSize, kind: .shell, sandbox: (sandbox, name))
         add(t)
         return t
     }

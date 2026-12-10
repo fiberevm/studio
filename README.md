@@ -45,7 +45,7 @@ happened. Studio is built around one idea: **you should only look at a session w
 - **A worktree per session.** In a git repo, each new session starts in its own `git worktree` (`.claude/worktrees/<name>` on branch `studio/<name>`), so agents working in parallel never edit the same checkout; it still lists under the project. The tab opens at once and shows the worktree being created; the agent starts as soon as it is ready. Each project picks the branch its worktrees start from in **Settings → Sessions → Start branch**: the repo's default branch (origin's HEAD, else `main`/`master`), the branch currently checked out, or any local branch. When a session ends with nothing changed, its worktree and branch are removed; with commits or edits they stay for you to review. On by default; turn it off in **Settings → Sessions**. **Settings → Worktrees** has the switch for this and lists every worktree in your projects with its size on disk, whether it has changes or new commits and which session is using it, and deletes one or cleans up all the untouched ones.
 - **Closing a tab never loses a conversation.** It ends the session; <kbd>⌘P</kbd> resumes it any time, right where it left off.
 - **Sessions survive restarts.** Every tab runs in a hidden tmux session that Studio only attaches to. Quit or update Studio and Claude keeps working: in-progress turns, shell commands, dev servers and local chains carry on, and the next launch reattaches every tab, with the same layout and the same processes. Without tmux, or with *Settings → Sessions → Keep sessions running* off, Studio resumes conversations with `claude --resume` instead.
-- **Plain terminals** with <kbd>⌃`</kbd>, next to your sessions, just like VS Code.
+- **Plain terminals** with <kbd>⌃`</kbd>, next to your sessions, just like VS Code. Pressed while a cloud sandbox's tab is in front, it opens a shell in that sandbox instead.
 - **One + for everything.** The + in the tab bar and sidebar opens a menu of what a new tab can be: a session for each agent CLI you have installed (default first), a terminal, a web browser, or a session on one of your workers, each with its shortcut.
 - **Drag and drop** files or images onto a session to paste their paths.
 
@@ -105,9 +105,9 @@ A session doesn't have to run on your Mac. Studio Cloud moves it to a **sandbox*
 2. In the dashboard, [app.getstudio.dev](https://app.getstudio.dev), connect a provider with its API key under **Settings → Providers**. Optionally set up a network (below) and link your Claude account, so sandboxes start with Claude signed in as you.
 3. In a Claude session inside a git repository, press **<kbd>⌘I</kbd>** (Session → Send Session to the Cloud). Studio asks which MCP servers to take along, creates a sandbox (or reuses the one this repository went to last time), syncs the repository, moves the conversation, and the tab becomes a terminal on the sandbox's Claude. The pane shows each step as it happens.
 
-The dashboard lists your sandboxes, running and past. Each one's page has start, stop and delete, a terminal in the browser, and the conversation, which is kept after the sandbox stops or is deleted. **Usage** shows sandbox-hours per day and provider.
+The dashboard's **Conversations** page lists every conversation, each marked **Cloud** or **Local**: the ones saved from your Macs, the ones you sent to a sandbox with ⌘I, and sandboxes started from the dashboard. A cloud one shows its provider, machine size and state, start, stop and delete, and a terminal in the browser next to the conversation, which is kept after the sandbox stops or is deleted. **Usage** shows sandbox-hours per day and provider.
 
-Studio does this itself, talking to Studio's server as your account. A session you sent stays in its project's sidebar as "Cloud · name": click it to open it in a tab again, and ⌘K lists every sandbox in your account. Sandboxes are stopped and deleted in the [dashboard](https://app.getstudio.dev).
+Studio does this itself, talking to Studio's server as your account. A session you sent stays in its project's sidebar as "Cloud · name": click it to open it in a tab again, and ⌘K lists every sandbox in your account. <kbd>⌃`</kbd> in a sandbox's tab opens a shell in the sandbox (a new one each time; `exit` closes the tab). Sandboxes are stopped and deleted in the [dashboard](https://app.getstudio.dev).
 
 ### Providers
 
@@ -230,7 +230,7 @@ open build/Studio.app --args --resume <session-id>        # resume a specific se
 | <kbd>⌘N</kbd> | New tab with a session (Claude Code, Codex or Antigravity, per Settings) in this project |
 | <kbd>⌘T</kbd> | New tab: the same session by default, or what Settings → General → ⌘T opens says (an agent, Terminal, Web Browser, Files or Global Chat) |
 | <kbd>⌃⌘1</kbd> / <kbd>⌃⌘2</kbd> / <kbd>⌃⌘3</kbd> | New Claude Code / Codex / Antigravity session, whatever the default |
-| <kbd>⌃`</kbd> | New terminal tab |
+| <kbd>⌃`</kbd> | New terminal tab (in the sandbox, from a cloud tab) |
 | <kbd>⇧⌘B</kbd> | New web browser tab |
 | <kbd>⇧⌘E</kbd> | New Files tab (the project's file tree) |
 | <kbd>⇧⌘N</kbd> | Open another project window |

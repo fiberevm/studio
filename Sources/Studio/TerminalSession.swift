@@ -41,7 +41,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     let remote: (worker: String, session: String)?
     /// A session in a cloud sandbox; this tab is only its terminal. Closing it leaves the sandbox running.
     var isCloud: Bool { kind == .cloud }
-    /// For .cloud: the sandbox, and its name when the tab was opened.
+    /// For .cloud: the sandbox, and its name when the tab was opened. A .shell tab with one is a shell in
+    /// that sandbox (⌃` while a cloud tab is in front).
     let sandbox: (id: String, name: String)?
     /// A coding agent's session (Claude Code or Codex), as opposed to a plain terminal or web panel.
     var isAgent: Bool { agent != nil }
@@ -190,7 +191,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
 
     private func start() {
         switch kind {
-        case .shell: launchShell()
+        case .shell: if sandbox != nil { launchCloud() } else { launchShell() }
         case .claude: launch(claudeArgs)
         case .codex: launchCodex(claudeArgs)
         case .agy: launchCLI(["agy"] + claudeArgs)
@@ -217,7 +218,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
         guard !running else { return }
         view.resetToInitialState()
         switch kind {
-        case .shell: launchShell()
+        case .shell: if sandbox != nil { launchCloud() } else { launchShell() }
         // the same conversation, else the folder's latest
         case .codex: launchCodex(["resume"] + (sessionId.map { [$0] } ?? ["--last"]))
         case .agy: launchCLI(["agy"] + (sessionId.map { ["--conversation", $0] } ?? ["--continue"]))
@@ -248,11 +249,12 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     }
 
     /// The session lives in a cloud sandbox; this runs studio-attach --cloud, which bridges the tab to it,
-    /// starts the sandbox if it was stopped, and reconnects by itself. It signs in through this app.
+    /// starts the sandbox if it was stopped, and reconnects by itself. It signs in through this app. A shell
+    /// tab gets a shell of its own in the sandbox instead of its Claude.
     private func launchCloud() {
         guard let s = sandbox else { return }
         let exe = ((Bundle.main.executablePath ?? "") as NSString).deletingLastPathComponent + "/studio-attach"
-        view.startProcess(executable: exe, args: ["--cloud", Account.serverURL.absoluteString, s.id],
+        view.startProcess(executable: exe, args: ["--cloud", Account.serverURL.absoluteString, s.id] + (isShell ? ["shell"] : []),
                           environment: Self.childEnvironment(tab: id), execName: nil, currentDirectory: NSHomeDirectory())
         pid = view.process.shellPid
         running = true

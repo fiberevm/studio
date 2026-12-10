@@ -227,7 +227,15 @@ final class ProjectModel: ObservableObject {
         }
     }
 
-    func newShellTab() { select(store.newShell(in: folder)) }
+    /// ⌃` (+ → Terminal): a shell in the project folder, or, while a cloud sandbox's tab is in front (its
+    /// Claude, or a shell already there), a shell in that sandbox.
+    func newShellTab() {
+        if let t = selectedTerminal, t.isCloud || t.isShell, let s = t.sandbox {
+            select(store.newCloudShell(sandbox: s.id, name: s.name, cwd: t.cwd))
+        } else {
+            select(store.newShell(in: folder))
+        }
+    }
 
     /// Open a file in the editor (⌘K): its existing tab in this window if there is one, else a new tab here.
     func openFile(_ path: String) {
@@ -677,6 +685,7 @@ final class ProjectModel: ObservableObject {
                     if t.isFile { return t.filePath.map { "file:" + $0 } ?? "files:" + (t.explorerRoot ?? "") }
                     if t.isWorker, let r = t.remote { return "worker:\(r.worker)|\(r.session)|\(t.cwd)" }
                     if t.isCloud, let s = t.sandbox { return "cloud:\(s.id)|\(s.name)|\(t.cwd)" }
+                    if t.isShell, let s = t.sandbox { return "cloudsh:\(s.id)|\(s.name)|\(t.cwd)" }   // a new shell there next launch
                     if t.isAgent, !t.isClaude, let sid = t.sessionId { return sid }   // restored like a Claude tab, by session id
                     if t.isAgy { return "agy:" + t.cwd }   // not prompted yet: a fresh agy there
                     if t.isCodex {
@@ -750,6 +759,10 @@ final class ProjectModel: ObservableObject {
                         // a session on a worker: reattach (if it has ended, the tab says so)
                         let parts = sid.dropFirst(7).split(separator: "|", maxSplits: 2).map(String.init)
                         t = parts.count == 3 ? store.newWorkerTab(worker: parts[0], session: parts[1], cwd: parts[2]) : nil
+                    } else if sid.hasPrefix("cloudsh:") {
+                        // a shell in a cloud sandbox: a new one there
+                        let parts = sid.dropFirst(8).split(separator: "|", maxSplits: 2).map(String.init)
+                        t = parts.count == 3 ? store.newCloudShell(sandbox: parts[0], name: parts[1], cwd: parts[2]) : nil
                     } else if sid.hasPrefix("cloud:") {
                         // a cloud sandbox's terminal: reconnect (if the sandbox is gone, the tab says so)
                         let parts = sid.dropFirst(6).split(separator: "|", maxSplits: 2).map(String.init)
