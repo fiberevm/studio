@@ -93,6 +93,9 @@ struct FileExplorer: View {
     @ObservedObject private var theme = ThemeChanges.shared   // recolor when the theme switches
     @State private var checkouts: [Worktrees.Checkout] = []
     @State private var ticks = 0
+    /// The folder a new file is being named in (the folder's context menu → New File…), and the name typed so far.
+    @State private var newFileIn: String?
+    @State private var newFileName = ""
     private let tick = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
     static let widthKey = "explorerWidth"
     /// Whether file tabs show the Explorer (the sidebar button in a file tab's status bar).
@@ -141,6 +144,36 @@ struct FileExplorer: View {
             if ticks % 5 == 0 { loadCheckouts() }
         }
         .onAppear { loadCheckouts() }
+        .alert("New File", isPresented: Binding(get: { newFileIn != nil }, set: { if !$0 { newFileIn = nil } })) {
+            TextField("name.ext", text: $newFileName)
+            Button("Create") { if let dir = newFileIn { createFile(newFileName, in: dir) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("In " + relativePath(newFileIn ?? root, to: model.folder))
+        }
+    }
+
+    /// Create an empty file named `name` in `dir` (a name with slashes makes the folders in between), show it in
+    /// the tree and open it. An existing file is opened instead of overwritten.
+    private func createFile(_ name: String, in dir: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !name.isEmpty, !name.split(separator: "/").contains("..") else { return }
+        let path = dir + "/" + name
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: path) {
+            do {
+                try fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                guard fm.createFile(atPath: path, contents: Data()) else {
+                    throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: path])
+                }
+            } catch {
+                NSAlert(error: error).runModal()
+                return
+            }
+        }
+        tree.reveal(path)
+        tree.reload()
+        onOpen(path)
     }
 
     /// Which checkout the tree shows: its branch (or the folder's name outside git), with a menu to switch to
@@ -192,7 +225,10 @@ struct FileExplorer: View {
     }
 
     @ViewBuilder private func menu(_ r: FileTree.Row) -> some View {
-        if !r.isDir { Button("Open") { onOpen(r.path) } }
+        if r.isDir {
+            Button("New File…") { newFileName = ""; newFileIn = r.path }
+            Divider()
+        } else { Button("Open") { onOpen(r.path) } }
         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: r.path)]) }
         Divider()
         Button("Copy Path") { copy(r.path) }
