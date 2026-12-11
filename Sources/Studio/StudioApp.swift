@@ -181,6 +181,21 @@ struct AppCommands: Commands {
             Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
         }
+        // Edit → Find: the file editor's find bar (⌘F). Not SwiftUI's TextEditingCommands, whose
+        // "Use Selection for Find" takes ⌘E from Fork. Without these items ⌘F reached nothing and beeped.
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Menu("Find") {
+                Button("Find…") { Self.find(.showFindInterface) }
+                    .keyboardShortcut("f")
+                Button("Find and Replace…") { Self.find(.showReplaceInterface) }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+                Button("Find Next") { Self.find(.nextMatch) }
+                    .keyboardShortcut("g")
+                Button("Find Previous") { Self.find(.previousMatch) }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+            }
+        }
         CommandGroup(before: .sidebar) {
             Button("Toggle Sidebar") { project?.sidebarVisible.toggle() }
                 .keyboardShortcut("b")
@@ -231,5 +246,13 @@ struct AppCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
         }
+    }
+
+    /// Send a find action to the key window's focused view, the way AppKit's standard Find menu items do: the
+    /// action is the sender's tag. A file's editor answers with its find bar; anything else beeps, as before.
+    private static func find(_ action: NSTextFinder.Action) {
+        let item = NSMenuItem()
+        item.tag = action.rawValue
+        if !NSApp.sendAction(#selector(NSTextView.performFindPanelAction(_:)), to: nil, from: item) { NSSound.beep() }
     }
 }
